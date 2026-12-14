@@ -1,0 +1,42 @@
+Subject: [PATCH] wineandroid.drv: Also look up symbols in libnativewindow.so.
+
+ANativeWindowBuffer_getHardwareBuffer is defined in libnativewindow.so, not
+libandroid.so. dlsym() on libandroid.so only finds it through the dependency
+walk, which ARM translation layers on x86 devices do not provide: Wine then
+aborts while loading wineandroid.so.
+---
+diff --git a/dlls/wineandroid.drv/init.c b/dlls/wineandroid.drv/init.c
+index c43aa99..e636889 100644
+--- a/dlls/wineandroid.drv/init.c
++++ b/dlls/wineandroid.drv/init.c
+@@ -342,7 +342,8 @@ static const JNINativeMethod methods[] =
+ 
+ #define DECL_FUNCPTR(f) typeof(f) * p##f = NULL
+ #define LOAD_FUNCPTR(lib, func) do { \
+-    if ((p##func = dlsym( lib, #func )) == NULL) \
++    if ((p##func = dlsym( lib, #func )) == NULL && \
++        (!libnativewindow || (p##func = dlsym( libnativewindow, #func )) == NULL)) \
+         { ERR( "can't find symbol %s\n", #func); abort(); return; } \
+     } while(0)
+ 
+@@ -365,7 +366,7 @@ DECL_FUNCPTR( ALooper_release );
+ 
+ static void load_android_libs(void)
+ {
+-    void *libandroid, *liblog;
++    void *libandroid, *liblog, *libnativewindow;
+ 
+     if (!(libandroid = dlopen( "libandroid.so", RTLD_GLOBAL )))
+     {
+@@ -379,6 +380,11 @@ static void load_android_libs(void)
+         abort();
+         return;
+     }
++    /* ANativeWindowBuffer_getHardwareBuffer and the AHardwareBuffer functions live in
++     * libnativewindow.so; dlsym() on libandroid.so only finds them when the linker
++     * walks its dependencies, which is not the case everywhere (e.g. with ARM
++     * binary translation on x86 devices). */
++    libnativewindow = dlopen( "libnativewindow.so", RTLD_GLOBAL );
+     LOAD_FUNCPTR( liblog, __android_log_print );
+     LOAD_FUNCPTR( libandroid, ANativeWindow_fromSurface );
+     LOAD_FUNCPTR( libandroid, ANativeWindow_release );

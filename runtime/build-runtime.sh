@@ -183,6 +183,15 @@ PE64="$ABI_DIR/lib/wine/aarch64-windows"
 find_one() { find "$1" -name "$2" -print -quit; }
 cp "$(find_one "$WORK/fex-arm64ec" libarm64ecfex.dll)" "$PE64/"
 cp "$(find_one "$WORK/fex-aarch64" libwow64fex.dll)" "$PE64/"
+# Wine falls back to xtajit.dll (i386) and xtajit64.dll (x86-64) when the Wow64
+# registry keys are missing, which is the case while wineboot creates a new
+# prefix: without these names the 32-bit half of the prefix (syswow64) is never
+# installed. Wine's own xtajit64.dll is a stub that cannot run x86-64 code.
+cp "$PE64/libwow64fex.dll" "$PE64/xtajit.dll"
+cp "$PE64/libarm64ecfex.dll" "$PE64/xtajit64.dll"
+# The preloader aborts when it cannot reserve its fixed ranges (binary
+# translators, some kernels); ntdll reserves the low 4 GiB itself without it.
+rm -f "$ABI_DIR/lib/wine/aarch64-unix/wine-preloader"
 cp -L "$DEPS/lib/libfreetype.so" "$ABI_DIR/lib/"
 
 EXTRA="$STAGE/windsurf-runtime"

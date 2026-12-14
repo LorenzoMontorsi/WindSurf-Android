@@ -95,14 +95,18 @@ What is done and checked:
 
 - The Wine patch applies to Wine 11.23 and regenerates the Vulkan headers with `VK_KHR_android_surface`.
 - The Rust crates pass their tests; the XInput DLL exports the documented names and ordinals (100–103, 108) for x86 and x86-64; the JNI library exports its entry points.
-- The APK builds.
+- The APK builds, installs, unpacks its runtime and upgrades it when a newer one is bundled (tested on the Android 14 emulator).
+- The runtime itself was run on ARM64 under `qemu-aarch64` with the bionic and system libraries of the official Android 14 ARM64 image:
+  `wineboot` creates a complete prefix (`system32` and `syswow64`), `cmd.exe` runs, and test programs built for **x86-64 (FEX ARM64EC)** and **32-bit x86 (FEX WOW64)** run and return the right results.
+- FEX is installed under its own names and under the names Wine loads by default (`xtajit64.dll`, `xtajit.dll`), so the 32-bit half of a new prefix is installed even before any registry key exists.
+
+x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
 What still needs real devices:
 
 - **Vulkan presentation** goes through Wine's ANativeWindow proxy; the Android Vulkan loader may need more of that proxy than EGL does.
 - **Desktop OpenGL**: Android's EGL only offers OpenGL ES, and WineD3D wants desktop OpenGL. Until a desktop-GL driver (Mesa Zink) is bundled, use the Vulkan renderer or DXVK for 3D games, and "None (2D/GDI)" for 2D games.
 - **Audio**: Wine has no Android audio driver yet, so programs run without sound.
-- The registry keys that select FEX (`HKLM\Software\Microsoft\Wow64\amd64` and `\x86`) follow Hangover; `HODLL` is also set for 32-bit programs.
 
 ## Repository layout
 

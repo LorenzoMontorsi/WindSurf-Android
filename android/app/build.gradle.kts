@@ -22,8 +22,8 @@ android {
         // Android forbids for apps targeting API 29+. Same choice as Termux and Winlator.
         @Suppress("ExpiredTargetSdkVersion")
         targetSdk = 28
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "RUNTIME_URL", "\"${runtimeUrl.get()}\"")
     }
