@@ -6,7 +6,7 @@
 #   DXVK, FreeType
 #   windsurf-launch.exe (ARM64) and the XInput DLLs (x86-64, x86) from native/
 #
-# Runs on Linux x86-64 (Ubuntu 24.04+ or WSL). Needs: build-essential clang lld
+# Runs on Linux x86-64 (Ubuntu 24.04+ or WSL). Needs: build-essential libfreetype-dev clang lld
 # llvm flex bison cmake ninja-build zstd unzip xz-utils python3 git curl rustup.
 #
 #   runtime/build-runtime.sh            # everything
@@ -14,7 +14,8 @@
 #
 # Output: dist/windsurf-runtime-arm64.tar.zst and dist/runtime-version.txt
 
-set -euo pipefail
+set -eEuo pipefail
+trap 'echo "build-runtime.sh: FAILED at line $LINENO" >&2; exit 1' ERR
 
 WINE_TAG=wine-11.23
 NDK_VERSION=r28c
@@ -70,10 +71,11 @@ log "Wine build tools (host)"
 mkdir -p wine-tools
 (
     cd wine-tools
-    [ -f Makefile ] || ../wine/configure -q --enable-win64 --without-x --without-freetype --without-mingw \
+    [ -f Makefile ] || ../wine/configure -q --enable-win64 --without-x --without-mingw \
         --disable-tests --without-gstreamer --without-pulse --without-alsa --without-dbus --without-cups >/dev/null
     make -s -j"$JOBS" __tooldeps__ nls/locale.nls
-)
+    make -s -j"$JOBS" tools/sfnt2fon/sfnt2fon
+) || exit 1
 
 # ---------------------------------------------------------------- freetype
 log "FreeType $FREETYPE_VERSION (Android)"
@@ -127,7 +129,8 @@ mkdir -p wine-android
     fi
     make -s -j"$JOBS"
     make -s install
-)
+) || exit 1
+[ -x "$STAGE/arm64-v8a/bin/wineserver" ] || { echo "Wine was not installed" >&2; exit 1; }
 
 # ---------------------------------------------------------------- FEX
 log "FEX $FEX_TAG (ARM64EC and WOW64 DLLs)"

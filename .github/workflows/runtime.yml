@@ -19,14 +19,14 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils gettext
+          sudo apt-get install -y flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils gettext libfreetype-dev
       - run: rustup target add aarch64-linux-android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager --install "ndk;28.2.13676358"
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       - name: Runtime
         run: JOBS=$(nproc) WORK=$RUNNER_TEMP/wsb runtime/build-runtime.sh
       - name: Standalone APK

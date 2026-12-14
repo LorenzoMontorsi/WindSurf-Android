@@ -23,8 +23,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager --install "ndk;28.2.13676358"
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       - run: rustup target add aarch64-linux-android
       - name: Build APK (runtime downloaded on first start)
         working-directory: android

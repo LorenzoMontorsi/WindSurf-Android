@@ -16,7 +16,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
-use pad_proto::{PadShm, MAX_PADS, SHM_SIZE};
+use pad_proto::{PadShm, MAX_PADS};
 
 pub const ERROR_SUCCESS: u32 = 0;
 pub const ERROR_BAD_ARGUMENTS: u32 = 160;
@@ -102,6 +102,7 @@ static LAST_TRY: AtomicU32 = AtomicU32::new(0);
 #[cfg(windows)]
 mod sys {
     use super::*;
+    use pad_proto::SHM_SIZE;
     use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
     use windows_sys::Win32::System::Environment::GetEnvironmentVariableW;

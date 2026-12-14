@@ -58,7 +58,7 @@ Wine runs its loader and `wineserver` as programs from the app's private directo
 ### Runtime (Linux or WSL, a few hours the first time)
 
 ```
-sudo apt install build-essential flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils python3 git curl
+sudo apt install build-essential libfreetype-dev flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils python3 git curl
 # plus rustup: https://rustup.rs
 runtime/build-runtime.sh
 ```
