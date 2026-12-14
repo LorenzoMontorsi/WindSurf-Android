@@ -87,7 +87,7 @@ cargo build --release -p windsurf-launch --target aarch64-pc-windows-msvc
 ### CI
 
 - `.github/workflows/app.yml`: Rust tests and clippy, debug APK, on every push.
-- `.github/workflows/runtime.yml`: runtime and standalone APK, by hand or for a `v*` tag (publishes the release).
+- `.github/workflows/runtime.yml`: runtime and standalone APK, started by hand; with a tag it publishes a release.
 
 ## Status
 

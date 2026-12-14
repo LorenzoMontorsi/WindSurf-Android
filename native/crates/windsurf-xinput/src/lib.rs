@@ -1,7 +1,7 @@
 //! XInput for WindSurf.
 //!
 //! Wine on Android has no gamepad backend, so this DLL replaces
-//! `xinput1_1`…`xinput1_4` and `xinput9_1_0` (it is installed under each
+//! `xinput1_1`â€¦`xinput1_4` and `xinput9_1_0` (it is installed under each
 //! name and loaded with `WINEDLLOVERRIDES=...=n,b`). It reads the pads from
 //! the shared file the Android app writes (see the `pad-proto` crate). The
 //! path comes from the `WINDSURF_PAD` environment variable, as a Windows
@@ -101,7 +101,6 @@ static LAST_TRY: AtomicU32 = AtomicU32::new(0);
 
 #[cfg(windows)]
 mod sys {
-    use super::*;
     use pad_proto::SHM_SIZE;
     use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};

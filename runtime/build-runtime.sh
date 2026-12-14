@@ -57,14 +57,19 @@ log "Wine $WINE_TAG + patches"
 if [ ! -d wine/.git ]; then
     git clone -q --depth 1 --branch "$WINE_TAG" https://github.com/wine-mirror/wine.git wine
 fi
-(
-    cd wine
-    git reset -q --hard && git clean -qfdx
-    for p in "$REPO"/runtime/patches/*.patch; do
-        echo "applying $(basename "$p")"
-        git apply "$p"
-    done
-)
+# re-apply only when the patches change, so that make does not rebuild everything
+PATCH_SUM=$(cat "$REPO"/runtime/patches/*.patch | sha256sum | cut -d' ' -f1)
+if [ "$(cat wine/.windsurf-patches 2>/dev/null)" != "$PATCH_SUM" ]; then
+    (
+        cd wine
+        git reset -q --hard && git clean -qfdx
+        for p in "$REPO"/runtime/patches/*.patch; do
+            echo "applying $(basename "$p")"
+            git apply "$p"
+        done
+    ) || exit 1
+    echo "$PATCH_SUM" > wine/.windsurf-patches
+fi
 
 # ---------------------------------------------------------------- wine tools
 log "Wine build tools (host)"
@@ -142,7 +147,7 @@ for triple in arm64ec aarch64; do
     [ -f "fex-$triple/Bin/lib$target.dll" ] || [ -f "fex-$triple/lib$target.dll" ] || (
         export PATH="$LLVM_MINGW_BIN:$PATH"
         cmake -S fex -B "fex-$triple" -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=fex/Data/CMake/toolchain_mingw.cmake \
+            -DCMAKE_TOOLCHAIN_FILE="$WORK/fex/Data/CMake/toolchain_mingw.cmake" \
             -DMINGW_TRIPLE="$triple-w64-mingw32" \
             -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=False -DBUILD_TESTING=False \
             -DENABLE_JEMALLOC=False -DENABLE_JEMALLOC_GLIBC_ALLOC=False -DENABLE_ASSERTIONS=False >/dev/null
@@ -191,6 +196,11 @@ cp -r "dxvk-$DXVK_VERSION/x64" "dxvk-$DXVK_VERSION/x32" "$EXTRA/dxvk/"
 find "$ABI_DIR" -name '*.so' -exec "$NDK_BIN/llvm-strip" --strip-unneeded {} + 2>/dev/null || true
 "$NDK_BIN/llvm-strip" --strip-unneeded "$ABI_DIR/bin/wineserver" "$ABI_DIR/lib/wine/aarch64-unix/wine" 2>/dev/null || true
 rm -rf "$STAGE/share/man" "$STAGE/share/applications" "$STAGE/include"
+# PE side: drop debug info (keeps the "Wine builtin DLL" DOS stub)
+find "$ABI_DIR/lib/wine" \( -path '*-windows/*.dll' -o -path '*-windows/*.exe' -o -path '*-windows/*.sys' -o -path '*-windows/*.drv' \) \
+    -exec "$LLVM_MINGW_BIN/llvm-strip" --strip-debug {} + 2>/dev/null || true
+# import libraries are only needed to build Windows programs
+find "$STAGE" -name '*.a' -delete
 
 VERSION="${WINE_TAG#wine-}-$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)-$(date -u +%Y%m%d%H%M)"
 cat > "$EXTRA/version.txt" <<EOF
