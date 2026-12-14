@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="input_mode_values" translatable="false">
+        <item>xinput</item>
+        <item>keyboard</item>
+    </string-array>
+    <string-array name="renderer_values" translatable="false">
+        <item>opengl</item>
+        <item>vulkan</item>
+        <item>gdi</item>
+    </string-array>
+</resources>

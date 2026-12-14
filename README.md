@@ -1,0 +1,118 @@
+<p align="center"><img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="120" alt="WindSurf Android"></p>
+
+# WindSurf Android
+
+WindSurf Android runs Windows programs and games (`.exe`, `.msi`) on ARM64 Android phones and tablets. It is the Android sibling of [WindSurf](https://github.com/LorenzoMontorsi/WindSurf), the Wine build for Intel Macs, and it works the same way: one self-contained app, no Linux distribution, no X server, no root.
+
+Tap an `.exe` or `.msi` in any file manager, choose **WindSurf**, and the program starts. Games get an on-screen controller laid out like the PCSX2 / AetherSX2 touch pad, which the game sees as an Xbox controller.
+
+> **Status: experimental.** The app, the controller and the native parts build and pass their tests. The Wine runtime builds from `runtime/build-runtime.sh`. It has not yet been tested on enough devices to promise that a given game runs. See [Status](#status).
+
+## How it works
+
+| Part | What it does | Code |
+|---|---|---|
+| **Wine 11.23** with its own Android driver (`wineandroid.drv`) | Windows API; each Windows window is an Android view, so no X server is needed | `runtime/` |
+| **Vulkan for `wineandroid.drv`** | WindSurf patch: creates Vulkan surfaces on Android windows, for WineD3D's Vulkan renderer and DXVK | `runtime/patches/0001-…` |
+| **FEX** (`libarm64ecfex.dll`, `libwow64fex.dll`) | Runs x86-64 programs (ARM64EC) and 32-bit x86 programs (WOW64) on the ARM CPU | built by `runtime/build-runtime.sh` |
+| **DXVK** | Direct3D 8–11 over Vulkan (optional, in Settings) | |
+| **App** (Kotlin) | "Open with", runtime install, settings, controller overlay | `android/` |
+| **`windsurf-core`** (Rust, JNI) | Unpacks the runtime (`.tar.zst`), tells `.exe` from `.msi`, writes the virtual gamepad to shared memory | `native/crates/windsurf-core` |
+| **`windsurf-xinput`** (Rust, Windows DLL) | Replaces `xinput1_1…1_4` and `xinput9_1_0` inside Wine and reads the gamepad from that shared memory; rumble goes back to the phone's vibration motor | `native/crates/windsurf-xinput` |
+| **`windsurf-launch.exe`** (Rust, ARM64 Windows) | First program run inside Wine: applies the settings (registry, DLLs) and starts the program, natively and without a console window | `native/crates/windsurf-launch` |
+
+### The controller
+
+- Layout modelled on PCSX2's: L1/L2 and R1/R2 at the top corners, D-pad and left stick on the left, △ ○ ✕ □ and right stick on the right, Select/Start at the top, L3/R3 near the sticks.
+- Multi-touch, with sliding from one face button to the next and 8-way D-pad.
+- **XInput mode** (default): the game sees an Xbox 360 controller. △○✕□ map to Y/B/A/X, L2/R2 to the analog triggers.
+- **Keyboard mode**, for games without controller support: D-pad → arrow keys, left stick → WASD, ✕ → Enter, ○ → Esc, □ → Space, △ → E, L1 → Q, R1 → R, L2 → Shift, R2 → Ctrl, Select → Tab, Start → Enter.
+- Bluetooth/USB gamepads work too and are merged with the touch controls.
+- In-game menu (≡ button at the top, or Back): hide the controller, edit the layout (drag, resize), soft keyboard, switch mode, quit.
+- Touches outside the controls go to the game as mouse input.
+
+### The launch, step by step
+
+1. Android hands the file to `MainActivity`. WindSurf finds its real path (so the game finds the files next to it); if there is none, it copies the file into the app.
+2. `windsurf-core` reads the header: PE i386 / x86-64 / ARM64, or MSI.
+3. The app writes a short launch plan and starts Wine's activity (in its own process) with `windsurf-launch.exe <plan>`.
+4. Inside Wine, `windsurf-launch.exe` sets the Direct3D renderer and the FEX emulator DLLs in the registry, copies the XInput (and, if enabled, DXVK) DLLs into `system32`/`syswow64`, then runs the program, or `msiexec /i` for a package.
+5. When the Wine session ends, the activity closes.
+
+Phone storage is drive **D:** (after the first start; before that, everything is reachable through **Z:**). The Windows drive **C:** lives inside the app and can be reset from the home screen.
+
+## Installation
+
+Download `WindSurf-Android-<version>-release.apk` from the [latest release](https://github.com/LorenzoMontorsi/WindSurf-Android/releases/latest) and install it (allow installs from your browser or file manager). The release APK contains the runtime; the first start unpacks it (about a minute).
+
+Requirements: Android 9 or later, ARM64 (`arm64-v8a`). For Vulkan and DXVK, a GPU with a working Vulkan 1.1+ driver.
+
+On Android 11 and later, allow **All files access** when asked: games read the files next to their `.exe`.
+
+### Why `targetSdkVersion` 28
+
+Wine runs its loader and `wineserver` as programs from the app's private directory. Android forbids that for apps that target API 29 or later. WindSurf targets API 28, like Termux and Winlator. Because of this it cannot be published on Google Play, and Android may show a warning when you install it.
+
+## Building
+
+### Runtime (Linux or WSL, a few hours the first time)
+
+```
+sudo apt install build-essential flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils python3 git curl
+# plus rustup: https://rustup.rs
+runtime/build-runtime.sh
+```
+
+The script downloads the Android NDK, llvm-mingw, Wine 11.23, FEX, DXVK and FreeType at pinned versions, applies `runtime/patches`, builds everything and writes `dist/windsurf-runtime-arm64.tar.zst`.
+
+### App
+
+```
+cd android
+./gradlew assembleDebug            # app only: downloads the runtime on first start
+../scripts/build-apk.sh release    # standalone APK with the runtime inside
+```
+
+Needs the Android SDK with NDK `28.2.13676358`, JDK 17 or later, and Rust with the `aarch64-linux-android` target. Gradle builds `libwindsurf_core.so` with cargo.
+
+### Rust parts alone
+
+```
+cd native
+cargo test --workspace
+cargo build --release -p windsurf-xinput --target x86_64-pc-windows-msvc   # or *-gnullvm with llvm-mingw
+cargo build --release -p windsurf-launch --target aarch64-pc-windows-msvc
+```
+
+### CI
+
+- `.github/workflows/app.yml`: Rust tests and clippy, debug APK, on every push.
+- `.github/workflows/runtime.yml`: runtime and standalone APK, by hand or for a `v*` tag (publishes the release).
+
+## Status
+
+What is done and checked:
+
+- The Wine patch applies to Wine 11.23 and regenerates the Vulkan headers with `VK_KHR_android_surface`.
+- The Rust crates pass their tests; the XInput DLL exports the documented names and ordinals (100–103, 108) for x86 and x86-64; the JNI library exports its entry points.
+- The APK builds.
+
+What still needs real devices:
+
+- **Vulkan presentation** goes through Wine's ANativeWindow proxy; the Android Vulkan loader may need more of that proxy than EGL does.
+- **Desktop OpenGL**: Android's EGL only offers OpenGL ES, and WineD3D wants desktop OpenGL. Until a desktop-GL driver (Mesa Zink) is bundled, use the Vulkan renderer or DXVK for 3D games, and "None (2D/GDI)" for 2D games.
+- **Audio**: Wine has no Android audio driver yet, so programs run without sound.
+- The registry keys that select FEX (`HKLM\Software\Microsoft\Wow64\amd64` and `\x86`) follow Hangover; `HODLL` is also set for 32-bit programs.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `android/` | Android app (Kotlin, plus Wine's `WineActivity.java`, adapted) |
+| `native/` | Rust workspace: `pad-proto`, `windsurf-core`, `windsurf-xinput`, `windsurf-launch` |
+| `runtime/` | `build-runtime.sh` and the Wine patches |
+| `scripts/build-apk.sh` | Standalone APK |
+
+## License
+
+GNU LGPL 2.1 or later, like Wine (see `LICENSE`). `WineActivity.java` comes from Wine (LGPL 2.1+) and is marked as modified. Bundled components keep their licenses: FEX (MIT), DXVK (zlib), FreeType (FTL/GPLv2).

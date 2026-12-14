@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <ImageView
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:layout_gravity="center_horizontal"
+            android:contentDescription="@null"
+            android:src="@mipmap/ic_launcher" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            android:text="@string/app_name"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:gravity="center"
+            android:text="@string/tagline" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="1000"
+            android:visibility="gone" />
+
+        <Button android:id="@+id/btn_storage" style="@style/HomeButton" android:text="@string/btn_storage" />
+        <Button android:id="@+id/btn_open" style="@style/HomeButton" android:text="@string/btn_open" />
+        <Button android:id="@+id/btn_winecfg" style="@style/HomeButton" android:text="@string/btn_winecfg" />
+        <Button android:id="@+id/btn_files" style="@style/HomeButton" android:text="@string/btn_files" />
+        <Button android:id="@+id/btn_cmd" style="@style/HomeButton" android:text="@string/btn_cmd" />
+        <Button android:id="@+id/btn_settings" style="@style/HomeButton" android:text="@string/settings" />
+        <Button android:id="@+id/btn_download" style="@style/HomeButton" android:text="@string/btn_download" />
+        <Button android:id="@+id/btn_import" style="@style/HomeButton" android:text="@string/btn_import" />
+        <Button android:id="@+id/btn_reset" style="@style/HomeButton" android:text="@string/btn_reset" />
+    </LinearLayout>
+</ScrollView>

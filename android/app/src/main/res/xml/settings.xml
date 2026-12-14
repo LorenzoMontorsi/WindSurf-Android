@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+    <PreferenceCategory app:title="@string/pref_cat_controller" app:iconSpaceReserved="false">
+        <ListPreference app:key="input_mode" app:title="@string/pref_input_mode" app:defaultValue="xinput"
+            app:entries="@array/input_modes" app:entryValues="@array/input_mode_values"
+            app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="show_overlay" app:title="@string/pref_show_overlay" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <SeekBarPreference app:key="overlay_opacity" app:title="@string/pref_opacity" app:defaultValue="60"
+            app:min="10" android:max="100" app:showSeekBarValue="true" app:iconSpaceReserved="false"
+            xmlns:android="http://schemas.android.com/apk/res/android" />
+        <SwitchPreferenceCompat app:key="haptics" app:title="@string/pref_haptics" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="rumble" app:title="@string/pref_rumble" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <Preference app:key="reset_layout" app:title="@string/pref_reset_layout" app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="@string/pref_cat_graphics" app:iconSpaceReserved="false">
+        <ListPreference app:key="renderer" app:title="@string/pref_renderer" app:defaultValue="opengl"
+            app:entries="@array/renderers" app:entryValues="@array/renderer_values"
+            app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+        <SwitchPreferenceCompat app:key="dxvk" app:title="@string/pref_dxvk" app:summary="@string/pref_dxvk_summary"
+            app:defaultValue="false" app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="@string/pref_cat_system" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="map_storage" app:title="@string/pref_map_storage" app:defaultValue="true" app:iconSpaceReserved="false" />
+        <EditTextPreference app:key="winedebug" app:title="@string/pref_winedebug" app:defaultValue=""
+            app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WindSurf" parent="Theme.AppCompat.DayNight.DarkActionBar">
+        <item name="colorPrimary">#1E6FD9</item>
+        <item name="colorPrimaryDark">#0F3E7A</item>
+        <item name="colorAccent">#2FB3E8</item>
+    </style>
+
+    <style name="Theme.WindSurf.Game" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
+    <style name="HomeButton" parent="Widget.AppCompat.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+</resources>

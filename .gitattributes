@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.bat eol=crlf
+*.patch -text
+*.png binary
+*.jar binary

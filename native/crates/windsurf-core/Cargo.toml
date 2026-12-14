@@ -1,0 +1,16 @@
+[package]
+name = "windsurf-core"
+description = "Native side of the WindSurf Android app: runtime extraction, file probing, virtual gamepad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pad-proto = { path = "../pad-proto" }
+jni = "0.21"
+memmap2 = "0.9"
+tar = { version = "0.4", default-features = false }
+ruzstd = "0.8"

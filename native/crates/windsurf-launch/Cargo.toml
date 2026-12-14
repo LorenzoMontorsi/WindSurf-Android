@@ -1,0 +1,19 @@
+[package]
+name = "windsurf-launch"
+description = "Runs inside Wine: applies the app settings to the prefix, then starts the program the user opened"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "windsurf-launch"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

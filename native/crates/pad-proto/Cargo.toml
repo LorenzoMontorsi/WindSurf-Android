@@ -1,0 +1,8 @@
+[package]
+name = "pad-proto"
+description = "Shared-memory layout of the WindSurf virtual gamepad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

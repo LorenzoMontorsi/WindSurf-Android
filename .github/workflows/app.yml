@@ -1,0 +1,35 @@
+name: App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace
+        working-directory: native
+      - run: cargo clippy --workspace -- -D warnings
+        working-directory: native
+
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager --install "ndk;28.2.13676358"
+      - run: rustup target add aarch64-linux-android
+      - name: Build APK (runtime downloaded on first start)
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WindSurf-Android-debug
+          path: android/app/build/outputs/apk/debug/*.apk

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Programmi e giochi Windows su Android, con Wine e FEX</string>
+    <string name="open_with">Esegui con WindSurf</string>
+
+    <string name="btn_open">Apri .exe / .msi…</string>
+    <string name="btn_winecfg">Impostazioni Wine (winecfg)</string>
+    <string name="btn_files">Gestione file di Windows</string>
+    <string name="btn_cmd">Prompt dei comandi</string>
+    <string name="btn_download">Scarica il runtime</string>
+    <string name="btn_import">Installa il runtime da file…</string>
+    <string name="btn_storage">Consenti l\'accesso ai file</string>
+    <string name="btn_reset">Azzera il disco Windows (C:)</string>
+    <string name="settings">Impostazioni</string>
+
+    <string name="runtime_ready">Runtime %1$s pronto. Tocca un file .exe o .msi in un file manager e scegli WindSurf.</string>
+    <string name="runtime_missing">Il runtime Wine non è installato.</string>
+    <string name="preparing">Avvio di %1$s…</string>
+    <string name="stage_downloading">Download del runtime…</string>
+    <string name="stage_removing">Rimozione del runtime precedente…</string>
+    <string name="stage_extracting">Installazione del runtime…</string>
+
+    <string name="err_install_title">Installazione non riuscita</string>
+    <string name="err_no_bundled_runtime">Questo APK non contiene il runtime. Scaricalo o installalo da un file.</string>
+    <string name="err_runtime_missing">Installa prima il runtime.</string>
+    <string name="err_cannot_read">Impossibile leggere il file.</string>
+    <string name="err_not_windows_program">Non è un programma Windows (.exe) né un installer (.msi).</string>
+    <string name="err_pad">Impossibile avviare il controller virtuale.</string>
+
+    <string name="reset_title">Azzerare il disco Windows?</string>
+    <string name="reset_message">Tutto ciò che è installato in C: (programmi, salvataggi lì, impostazioni) viene eliminato. I file nella memoria del telefono non vengono toccati.</string>
+    <string name="reset_confirm">Elimina</string>
+
+    <string name="menu_show_pad">Mostra controller</string>
+    <string name="menu_hide_pad">Nascondi controller</string>
+    <string name="menu_edit_layout">Modifica layout controller</string>
+    <string name="menu_keyboard">Tastiera</string>
+    <string name="menu_mode_keyboard">Il controller invia tasti (modalità tastiera)</string>
+    <string name="menu_mode_xinput">Il controller fa da pad Xbox (XInput)</string>
+    <string name="menu_exit">Chiudi programma</string>
+    <string name="exit_confirm">Chiudere il programma? I progressi non salvati andranno persi.</string>
+    <string name="edit_reset">Ripristina</string>
+    <string name="edit_done">Fatto</string>
+    <string name="edit_hint">Trascina i comandi. Toccane uno, poi usa − e + per ridimensionarlo.</string>
+    <string name="layout_reset_done">Layout predefinito ripristinato.</string>
+
+    <string name="pref_cat_controller">Controller</string>
+    <string name="pref_input_mode">Modalità controller</string>
+    <string name="pref_show_overlay">Mostra il controller a schermo</string>
+    <string name="pref_opacity">Opacità</string>
+    <string name="pref_haptics">Vibrazione al tocco</string>
+    <string name="pref_rumble">Vibrazione del gioco</string>
+    <string name="pref_reset_layout">Ripristina il layout predefinito</string>
+    <string name="pref_cat_graphics">Grafica</string>
+    <string name="pref_renderer">Renderer Direct3D (WineD3D)</string>
+    <string name="pref_dxvk">DXVK (Direct3D 8–11 su Vulkan)</string>
+    <string name="pref_dxvk_summary">Più veloce sulle GPU con buoni driver Vulkan. Sperimentale.</string>
+    <string name="pref_cat_system">Sistema</string>
+    <string name="pref_map_storage">Memoria del telefono come disco D:</string>
+    <string name="pref_winedebug">WINEDEBUG (log in files/log)</string>
+    <string-array name="input_modes">
+        <item>Controller Xbox (XInput)</item>
+        <item>Tasti della tastiera</item>
+    </string-array>
+    <string-array name="renderers">
+        <item>OpenGL</item>
+        <item>Vulkan</item>
+        <item>Nessuno (solo 2D/GDI)</item>
+    </string-array>
+</resources>

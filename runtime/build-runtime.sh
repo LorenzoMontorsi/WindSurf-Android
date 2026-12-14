@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# Builds the WindSurf Android runtime: windsurf-runtime-arm64.tar.zst
+#
+#   Wine (wineandroid.drv, ARM64 host, ARM64EC + i386 PE) with runtime/patches
+#   FEX (libarm64ecfex.dll for x86-64, libwow64fex.dll for 32-bit x86)
+#   DXVK, FreeType
+#   windsurf-launch.exe (ARM64) and the XInput DLLs (x86-64, x86) from native/
+#
+# Runs on Linux x86-64 (Ubuntu 24.04+ or WSL). Needs: build-essential clang lld
+# llvm flex bison cmake ninja-build zstd unzip xz-utils python3 git curl rustup.
+#
+#   runtime/build-runtime.sh            # everything
+#   JOBS=8 WORK=/tmp/wsb runtime/build-runtime.sh
+#
+# Output: dist/windsurf-runtime-arm64.tar.zst and dist/runtime-version.txt
+
+set -euo pipefail
+
+WINE_TAG=wine-11.23
+NDK_VERSION=r28c
+NDK_API=28
+LLVM_MINGW=20261202
+FEX_TAG=FEX-2612.1
+DXVK_VERSION=3.2.1
+FREETYPE_VERSION=2.13.3
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-$HOME/windsurf-build}"
+JOBS="${JOBS:-$(nproc)}"
+DIST="$REPO/dist"
+STAGE="$WORK/stage"
+
+log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+fetch() { # url dest
+    [ -f "$2" ] || { curl -fL --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"; }
+}
+
+mkdir -p "$WORK/dl" "$DIST"
+cd "$WORK"
+
+# ---------------------------------------------------------------- toolchains
+log "Toolchains"
+fetch "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip" dl/ndk.zip
+[ -d "android-ndk-$NDK_VERSION" ] || unzip -q dl/ndk.zip
+NDK="$WORK/android-ndk-$NDK_VERSION"
+NDK_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+
+LM_NAME="llvm-mingw-$LLVM_MINGW-ucrt-ubuntu-22.04-x86_64"
+fetch "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/$LM_NAME.tar.xz" dl/llvm-mingw.tar.xz
+[ -d "$LM_NAME" ] || tar xf dl/llvm-mingw.tar.xz
+LLVM_MINGW_BIN="$WORK/$LM_NAME/bin"
+
+# ---------------------------------------------------------------- sources
+log "Wine $WINE_TAG + patches"
+if [ ! -d wine/.git ]; then
+    git clone -q --depth 1 --branch "$WINE_TAG" https://github.com/wine-mirror/wine.git wine
+fi
+(
+    cd wine
+    git reset -q --hard && git clean -qfdx
+    for p in "$REPO"/runtime/patches/*.patch; do
+        echo "applying $(basename "$p")"
+        git apply "$p"
+    done
+)
+
+# ---------------------------------------------------------------- wine tools
+log "Wine build tools (host)"
+mkdir -p wine-tools
+(
+    cd wine-tools
+    [ -f Makefile ] || ../wine/configure -q --enable-win64 --without-x --without-freetype --without-mingw \
+        --disable-tests --without-gstreamer --without-pulse --without-alsa --without-dbus --without-cups >/dev/null
+    make -s -j"$JOBS" __tooldeps__ nls/locale.nls
+)
+
+# ---------------------------------------------------------------- freetype
+log "FreeType $FREETYPE_VERSION (Android)"
+fetch "https://download.savannah.gnu.org/releases/freetype/freetype-$FREETYPE_VERSION.tar.xz" dl/freetype.tar.xz
+DEPS="$WORK/deps"
+if [ ! -f "$DEPS/lib/libfreetype.so" ]; then
+    rm -rf "freetype-$FREETYPE_VERSION" ft-build
+    tar xf dl/freetype.tar.xz
+    cmake -S "freetype-$FREETYPE_VERSION" -B ft-build -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM="android-$NDK_API" \
+        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_PREFIX="$DEPS" \
+        -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON \
+        -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON >/dev/null
+    cmake --build ft-build -j"$JOBS" >/dev/null
+    cmake --install ft-build >/dev/null
+fi
+
+# ---------------------------------------------------------------- wine (android)
+log "Wine for Android (aarch64 + arm64ec + i386 PE)"
+# configure insists on gradle for wine-debug.apk; we build our own APK.
+mkdir -p fakebin
+cat > fakebin/gradle <<'EOF'
+#!/bin/sh
+mkdir -p build/outputs/apk/debug && : > build/outputs/apk/debug/wine-debug.apk
+EOF
+chmod +x fakebin/gradle
+
+rm -rf "$STAGE"
+mkdir -p wine-android
+(
+    cd wine-android
+    export PATH="$WORK/fakebin:$LLVM_MINGW_BIN:$NDK_BIN:$PATH"
+    if [ ! -f Makefile ]; then
+        ../wine/configure -q \
+            --host=aarch64-linux-android \
+            --with-wine-tools=../wine-tools \
+            --enable-archs=arm64ec,aarch64,i386 \
+            --prefix="$STAGE" \
+            --disable-tests \
+            --without-x --without-wayland --without-gstreamer --without-pulse --without-alsa \
+            --without-oss --without-dbus --without-cups --without-sane --without-krb5 \
+            --without-gssapi --without-netapi --without-pcap --without-v4l2 --without-udev \
+            --without-usb --without-sdl --without-gnutls --without-fontconfig --without-capi \
+            --without-opencl --without-inotify \
+            CC="aarch64-linux-android$NDK_API-clang" \
+            CXX="aarch64-linux-android$NDK_API-clang++" \
+            FREETYPE_CFLAGS="-I$DEPS/include/freetype2" \
+            FREETYPE_LIBS="-L$DEPS/lib -lfreetype" \
+            GRADLE="$WORK/fakebin/gradle"
+    fi
+    make -s -j"$JOBS"
+    make -s install
+)
+
+# ---------------------------------------------------------------- FEX
+log "FEX $FEX_TAG (ARM64EC and WOW64 DLLs)"
+if [ ! -d fex/.git ]; then
+    git clone -q --depth 1 --branch "$FEX_TAG" --recurse-submodules --shallow-submodules https://github.com/FEX-Emu/FEX.git fex
+fi
+for triple in arm64ec aarch64; do
+    target=$([ "$triple" = arm64ec ] && echo arm64ecfex || echo wow64fex)
+    [ -f "fex-$triple/Bin/lib$target.dll" ] || [ -f "fex-$triple/lib$target.dll" ] || (
+        export PATH="$LLVM_MINGW_BIN:$PATH"
+        cmake -S fex -B "fex-$triple" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=fex/Data/CMake/toolchain_mingw.cmake \
+            -DMINGW_TRIPLE="$triple-w64-mingw32" \
+            -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=False -DBUILD_TESTING=False \
+            -DENABLE_JEMALLOC=False -DENABLE_JEMALLOC_GLIBC_ALLOC=False -DENABLE_ASSERTIONS=False >/dev/null
+        cmake --build "fex-$triple" --target "$target" -j"$JOBS"
+    )
+done
+
+# ---------------------------------------------------------------- DXVK
+log "DXVK $DXVK_VERSION"
+fetch "https://github.com/doitsujin/dxvk/releases/download/v$DXVK_VERSION/dxvk-$DXVK_VERSION.tar.gz" dl/dxvk.tar.gz
+rm -rf "dxvk-$DXVK_VERSION" && tar xf dl/dxvk.tar.gz
+
+# ---------------------------------------------------------------- Rust (Windows side)
+log "windsurf-launch.exe and XInput DLLs"
+export PATH="$HOME/.cargo/bin:$PATH"
+rustup target add aarch64-pc-windows-gnullvm x86_64-pc-windows-gnullvm i686-pc-windows-gnullvm >/dev/null
+RUST_OUT="$WORK/rust-target"
+(
+    cd "$REPO/native"
+    export CARGO_TARGET_DIR="$RUST_OUT"
+    export CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/aarch64-w64-mingw32-clang"
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/x86_64-w64-mingw32-clang"
+    export CARGO_TARGET_I686_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/i686-w64-mingw32-clang"
+    cargo build --release -p windsurf-launch --target aarch64-pc-windows-gnullvm
+    cargo build --release -p windsurf-xinput --target x86_64-pc-windows-gnullvm
+    cargo build --release -p windsurf-xinput --target i686-pc-windows-gnullvm
+)
+
+# ---------------------------------------------------------------- stage
+log "Staging"
+ABI_DIR="$STAGE/arm64-v8a"
+PE64="$ABI_DIR/lib/wine/aarch64-windows"
+find_one() { find "$1" -name "$2" -print -quit; }
+cp "$(find_one "$WORK/fex-arm64ec" libarm64ecfex.dll)" "$PE64/"
+cp "$(find_one "$WORK/fex-aarch64" libwow64fex.dll)" "$PE64/"
+cp -L "$DEPS/lib/libfreetype.so" "$ABI_DIR/lib/"
+
+EXTRA="$STAGE/windsurf-runtime"
+mkdir -p "$EXTRA/bin" "$EXTRA/xinput/x64" "$EXTRA/xinput/x86" "$EXTRA/dxvk"
+cp "$RUST_OUT/aarch64-pc-windows-gnullvm/release/windsurf-launch.exe" "$EXTRA/bin/"
+cp "$RUST_OUT/x86_64-pc-windows-gnullvm/release/xinput1_4.dll" "$EXTRA/xinput/x64/"
+cp "$RUST_OUT/i686-pc-windows-gnullvm/release/xinput1_4.dll" "$EXTRA/xinput/x86/"
+cp -r "dxvk-$DXVK_VERSION/x64" "dxvk-$DXVK_VERSION/x32" "$EXTRA/dxvk/"
+
+# smaller unix side; PE files are left alone
+find "$ABI_DIR" -name '*.so' -exec "$NDK_BIN/llvm-strip" --strip-unneeded {} + 2>/dev/null || true
+"$NDK_BIN/llvm-strip" --strip-unneeded "$ABI_DIR/bin/wineserver" "$ABI_DIR/lib/wine/aarch64-unix/wine" 2>/dev/null || true
+rm -rf "$STAGE/share/man" "$STAGE/share/applications" "$STAGE/include"
+
+VERSION="${WINE_TAG#wine-}-$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)-$(date -u +%Y%m%d%H%M)"
+cat > "$EXTRA/version.txt" <<EOF
+$VERSION
+EOF
+cat > "$EXTRA/components.txt" <<EOF
+wine $WINE_TAG (+ $(ls "$REPO"/runtime/patches | wc -l) WindSurf patches)
+fex $FEX_TAG
+dxvk $DXVK_VERSION
+freetype $FREETYPE_VERSION
+llvm-mingw $LLVM_MINGW
+ndk $NDK_VERSION (API $NDK_API)
+EOF
+
+# ---------------------------------------------------------------- pack
+log "Packing"
+tar --owner=0 --group=0 --numeric-owner -C "$STAGE" -cf - . | zstd -q -19 -T0 -f -o "$DIST/windsurf-runtime-arm64.tar.zst"
+echo "$VERSION" > "$DIST/runtime-version.txt"
+ls -lh "$DIST/windsurf-runtime-arm64.tar.zst"
+log "Done: runtime $VERSION"

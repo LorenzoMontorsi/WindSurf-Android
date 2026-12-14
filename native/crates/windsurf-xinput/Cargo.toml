@@ -1,0 +1,22 @@
+[package]
+name = "windsurf-xinput"
+description = "XInput DLL for Wine that reads the WindSurf virtual gamepad from shared memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "xinput1_4"
+crate-type = ["cdylib"]
+
+[dependencies]
+pad-proto = { path = "../pad-proto" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Memory",
+    "Win32_System_Environment",
+    "Win32_Security",
+] }

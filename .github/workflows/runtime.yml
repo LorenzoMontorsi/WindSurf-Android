@@ -1,0 +1,42 @@
+name: Runtime and release
+
+# Builds Wine for Android, FEX and the rest (several hours), then the standalone APK.
+# Run it by hand, or push a tag v* to publish a release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils gettext
+      - run: rustup target add aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager --install "ndk;28.2.13676358"
+      - name: Runtime
+        run: JOBS=$(nproc) WORK=$RUNNER_TEMP/wsb runtime/build-runtime.sh
+      - name: Standalone APK
+        run: scripts/build-apk.sh release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WindSurf-Android
+          path: dist/*
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/windsurf-runtime-arm64.tar.zst --title "WindSurf Android $GITHUB_REF_NAME" --generate-notes
