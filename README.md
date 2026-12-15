@@ -111,7 +111,18 @@ loads a level through WineD3D's Vulkan renderer, and is played with the on-scree
 - `win32u`: Adreno has neither `VK_EXT_map_memory_placed` nor `VK_EXT_external_memory_host`, so 32-bit programs
   could not map GPU memory. During WOW64 allocations and maps, the driver's own `mmap` is redirected below 4 GB (`0006`).
 
-Known issues: old games run at their own resolution (640×480) in the middle of the screen.
+**Mafia: The City of Lost Heaven** (2002, GOG, 32-bit x86, Direct3D 8) starts with sound, plays its intro videos and
+renders its 3D menu with textures. This needed:
+
+- `wineaaudio.drv`: a new audio driver on top of the NDK's AAudio (`0008`). It plays only (no recording) and fills
+  the stream with silence before starting it, because AudioFlinger starts a track only once its buffer is full.
+  Without an audio device, Mafia stops with "Init error #8815".
+- WineD3D: Direct3D 8 vertex declarations bind their elements to the old fixed function registers (colour in v5,
+  texture coordinates from v7), while the HLSL fixed function shader numbers its inputs in order. Elements are now
+  matched by semantic, or colours and texture coordinates read as zero and every surface shows a single colour (`0009`).
+
+Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games are slow:
+the x86 code runs through FEX.
 
 x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
@@ -119,7 +130,7 @@ What still needs real devices:
 
 - **Vulkan presentation** goes through Wine's ANativeWindow proxy; the Android Vulkan loader may need more of that proxy than EGL does.
 - **Desktop OpenGL**: Android's EGL only offers OpenGL ES, and WineD3D wants desktop OpenGL. Until a desktop-GL driver (Mesa Zink) is bundled, use the Vulkan renderer or DXVK for 3D games, and "None (2D/GDI)" for 2D games.
-- **Audio**: Wine has no Android audio driver yet, so programs run without sound.
+- **Audio recording**: the AAudio driver only plays; programs see no microphone.
 
 ## Repository layout
 

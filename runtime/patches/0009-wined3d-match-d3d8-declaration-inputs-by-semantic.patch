@@ -1,0 +1,27 @@
+Subject: [PATCH] wined3d: Match d3d8 declaration elements by semantic for the HLSL fixed function shader.
+
+d3d8 declarations bind their elements to the registers of the old fixed
+function vertex attributes (diffuse in v5, texcoord0 in v7 and so on). The
+HLSL fixed function vertex shader allocates its inputs in order instead
+(diffuse in v1, texcoord0 in v3), so with ffp_hlsl the colours and texture
+coordinates of such draws were fetched into the wrong inputs and read as
+zero: every material showed the colour of a single texel (Mafia).
+---
+diff --git a/dlls/wined3d/context.c b/dlls/wined3d/context.c
+index 9495ea3..1fba37e 100644
+--- a/dlls/wined3d/context.c
++++ b/dlls/wined3d/context.c
+@@ -196,8 +196,12 @@ void wined3d_stream_info_from_declaration(struct wined3d_stream_info *stream_inf
+             {
+                 stride_used = FALSE;
+             }
+-            else if (element->output_slot == WINED3D_OUTPUT_SLOT_SEMANTIC)
++            else if (element->output_slot == WINED3D_OUTPUT_SLOT_SEMANTIC
++                    || state->shader[WINED3D_SHADER_TYPE_VERTEX]->is_ffp_vs)
+             {
++                /* d3d8 declarations name the registers of the old fixed
++                 * function attributes, which the HLSL fixed function shader
++                 * doesn't use: match its inputs by semantic. */
+                 /* TODO: Assuming vertexdeclarations are usually used with the
+                  * same or a similar shader, it might be worth it to store the
+                  * last used output slot and try that one first. */
