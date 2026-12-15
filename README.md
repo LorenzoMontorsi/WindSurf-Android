@@ -25,8 +25,8 @@ Tap an `.exe` or `.msi` in any file manager, choose **WindSurf**, and the progra
 
 - Layout modelled on PCSX2's: L1/L2 and R1/R2 at the top corners, D-pad and left stick on the left, △ ○ ✕ □ and right stick on the right, Select/Start at the top, L3/R3 near the sticks.
 - Multi-touch, with sliding from one face button to the next and 8-way D-pad.
-- **XInput mode** (default): the game sees an Xbox 360 controller. △○✕□ map to Y/B/A/X, L2/R2 to the analog triggers.
-- **Keyboard mode**, for games without controller support: D-pad → arrow keys, left stick → WASD, ✕ → Enter, ○ → Esc, □ → Space, △ → E, L1 → Q, R1 → R, L2 → Shift, R2 → Ctrl, Select → Tab, Start → Enter.
+- **XInput mode**: the game sees an Xbox 360 controller. △○✕□ map to Y/B/A/X, L2/R2 to the analog triggers.
+- **Keyboard mode** (default, since most older games have no controller support): D-pad → arrow keys, left stick → WASD, ✕ → Enter, ○ → Esc, □ → Space, △ → E, L1 → Q, R1 → R, L2 → Shift, R2 → Ctrl, Select → Tab, Start → Enter.
 - Bluetooth/USB gamepads work too and are merged with the touch controls.
 - In-game menu (≡ button at the top, or Back): hide the controller, edit the layout (drag, resize), soft keyboard, switch mode, quit.
 - Touches outside the controls go to the game as mouse input.
@@ -99,6 +99,20 @@ What is done and checked:
 - The runtime itself was run on ARM64 under `qemu-aarch64` with the bionic and system libraries of the official Android 14 ARM64 image:
   `wineboot` creates a complete prefix (`system32` and `syswow64`), `cmd.exe` runs, and test programs built for **x86-64 (FEX ARM64EC)** and **32-bit x86 (FEX WOW64)** run and return the right results.
 - FEX is installed under its own names and under the names Wine loads by default (`xtajit64.dll`, `xtajit.dll`), so the 32-bit half of a new prefix is installed even before any registry key exists.
+
+On a real phone (OnePlus Nord 5, Snapdragon 8s Gen 3 / Adreno, Android 16):
+**No One Lives Forever** (2000, 32-bit x86, Direct3D 7) installs its prefix, opens its launcher, renders its menus and
+loads a level through WineD3D's Vulkan renderer, and is played with the on-screen pad in keyboard mode. This needed:
+
+- `wineandroid.drv`: the window operations the Android Vulkan swapchain uses (`0003`), and waiting for the window's
+  Android surface (`0004`). OnePlus/ColorOS builds of `libvulkan` also read vendor fields past the end of the
+  `ANativeWindow`; the proxy window leaves room for them.
+- WineD3D: RGBA swapchain formats and the `INHERIT` composite alpha mode, the only ones Android offers (`0005`).
+- `win32u`: Adreno has neither `VK_EXT_map_memory_placed` nor `VK_EXT_external_memory_host`, so 32-bit programs
+  could not map GPU memory. During WOW64 allocations and maps, the driver's own `mmap` is redirected below 4 GB (`0006`).
+
+Known issues: old games run at their own resolution (640×480) in the middle of the screen; in keyboard mode the right
+stick sends I/J/K/L rather than mouse movement.
 
 x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
