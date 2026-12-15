@@ -190,7 +190,9 @@ class Launcher(private val context: Context) {
             "DXVK_LOG_LEVEL=none",
             "WINEFSYNC=0",
         )
-        val cmdline = toZ(File(rt.runtimeExtras, "bin/windsurf-launch.exe").path) + " " + toZ(planFile.path)
+        // WineActivity splits this on spaces outside quotes
+        val cmdline = "\"" + toZ(File(rt.runtimeExtras, "bin/windsurf-launch.exe").path) + "\" \"" +
+            toZ(planFile.path) + "\""
         return Intent(context, WineActivity::class.java)
             .putExtra(WineActivity.EXTRA_CMDLINE, cmdline)
             .putExtra(WineActivity.EXTRA_ENV, env)

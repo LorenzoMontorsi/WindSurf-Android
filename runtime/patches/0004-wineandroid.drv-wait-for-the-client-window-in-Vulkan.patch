@@ -1,0 +1,44 @@
+Subject: [PATCH] wineandroid.drv: Wait for the client window before creating a Vulkan surface.
+
+The client view is created asynchronously by the Java side; until its Surface
+is registered the proxy window answers -EWOULDBLOCK and the Android Vulkan
+loader fails with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR.
+---
+diff --git a/dlls/wineandroid.drv/vulkan.c b/dlls/wineandroid.drv/vulkan.c
+index e3fc088..6267e33 100755
+--- a/dlls/wineandroid.drv/vulkan.c
++++ b/dlls/wineandroid.drv/vulkan.c
+@@ -27,6 +27,9 @@
+ #include <stdlib.h>
+ 
+ #include "ntstatus.h"
++#include <errno.h>
++#include <unistd.h>
++
+ #include "android.h"
+ #include "wine/debug.h"
+ 
+@@ -44,11 +47,23 @@ static VkResult android_vulkan_surface_create( struct client_surface *client, co
+     VkAndroidSurfaceCreateInfoKHR info;
+     ANativeWindow *window;
+     VkResult res;
++    int err = 0, value = 0;
++    unsigned int i;
+ 
+     TRACE( "%s %p %p\n", debugstr_client_surface( client ), instance, handle );
+ 
+     if (!(window = get_client_window( client->hwnd ))) return VK_ERROR_SURFACE_LOST_KHR;
+ 
++    /* The Java side creates the client view asynchronously, and until it has
++     * registered its Surface every operation on the proxy fails with
++     * -EWOULDBLOCK, which the Vulkan loader turns into a fatal error. */
++    for (i = 0; i < 300; i++)
++    {
++        if ((err = window->query( window, 0 /* NATIVE_WINDOW_WIDTH */, &value )) != -EWOULDBLOCK) break;
++        usleep( 10000 );
++    }
++    TRACE( "client window %p ready after %u ms, err %d width %d\n", window, i * 10, err, value );
++
+     info.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+     info.pNext = NULL;
+     info.flags = 0;

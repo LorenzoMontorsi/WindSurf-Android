@@ -1,0 +1,135 @@
+Subject: [PATCH] wineandroid.drv: Support the window operations of the Vulkan swapchain.
+
+The Android Vulkan loader drives the ANativeWindow with more operations than
+EGL (64-bit usage, consumer usage, frame ids, damage, pre-rotation...). The
+proxy window rejected them, so vkCreateAndroidSurfaceKHR failed with
+VK_ERROR_SURFACE_LOST_KHR.
+---
+diff --git a/dlls/wineandroid.drv/device.c b/dlls/wineandroid.drv/device.c
+index c1071ef..bc38220 100644
+--- a/dlls/wineandroid.drv/device.c
++++ b/dlls/wineandroid.drv/device.c
+@@ -30,6 +30,7 @@
+ #include <errno.h>
+ #include <stdio.h>
+ #include <stdarg.h>
++#include <stdbool.h>
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
+ #include <sys/un.h>
+@@ -125,6 +126,7 @@ struct native_win_data
+ struct native_win_wrapper
+ {
+     struct ANativeWindow          win;
++    void                         *oem_ext[8];  /* WindSurf: see oem_ext_stub */
+     struct
+     {
+         struct AHardwareBuffer   *self;
+@@ -135,6 +137,7 @@ struct native_win_wrapper
+     HWND                          hwnd;
+     BOOL                          opengl;
+     LONG                          ref;
++    uint64_t                      frame_id;
+ };
+ 
+ #define IPC_SOCKET_NAME "\0\\Device\\WineAndroid"
+@@ -1346,6 +1349,75 @@ static int perform( ANativeWindow *window, int operation, ... )
+     case NATIVE_WINDOW_DISCONNECT:
+         TRACE( "hwnd %p %s\n", win->hwnd, names[operation] );
+         break;
++    /* WindSurf: operations used by the Android Vulkan loader's swapchain
++     * (frameworks/native/vulkan/libvulkan/swapchain.cpp), not by EGL */
++    case 30: /* NATIVE_WINDOW_SET_USAGE64 */
++    {
++        uint64_t usage = va_arg( args, uint64_t );
++        perf.operation = NATIVE_WINDOW_SET_USAGE;
++        perf.args[0] = (int)usage;
++        TRACE( "hwnd %p SET_USAGE64 %s\n", win->hwnd, wine_dbgstr_longlong( usage ));
++        break;
++    }
++    case 31: /* NATIVE_WINDOW_GET_CONSUMER_USAGE64 */
++    {
++        uint64_t *usage = va_arg( args, uint64_t * );
++        /* what SurfaceFlinger's consumer reports: sampled by the GPU and composed */
++        *usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
++        va_end( args );
++        TRACE( "hwnd %p GET_CONSUMER_USAGE64\n", win->hwnd );
++        return 0;
++    }
++    case 28: /* NATIVE_WINDOW_GET_WIDE_COLOR_SUPPORT */
++    case 29: /* NATIVE_WINDOW_GET_HDR_SUPPORT */
++    {
++        bool *supported = va_arg( args, bool * );
++        *supported = false;
++        va_end( args );
++        return 0;
++    }
++    case 24: /* NATIVE_WINDOW_GET_NEXT_FRAME_ID */
++    {
++        uint64_t *id = va_arg( args, uint64_t * );
++        *id = ++win->frame_id;
++        va_end( args );
++        return 0;
++    }
++    case 23: /* NATIVE_WINDOW_GET_REFRESH_CYCLE_DURATION */
++    {
++        int64_t *duration = va_arg( args, int64_t * );
++        *duration = 16666667;
++        va_end( args );
++        return 0;
++    }
++    case 36: /* NATIVE_WINDOW_GET_LAST_DEQUEUE_START */
++    case 38: /* NATIVE_WINDOW_GET_LAST_DEQUEUE_DURATION */
++    case 39: /* NATIVE_WINDOW_GET_LAST_QUEUE_DURATION */
++    {
++        int64_t *value = va_arg( args, int64_t * );
++        *value = 0;
++        va_end( args );
++        return 0;
++    }
++    case 21: /* NATIVE_WINDOW_SET_SHARED_BUFFER_MODE */
++    case 22: /* NATIVE_WINDOW_SET_AUTO_REFRESH */
++    {
++        int enable = va_arg( args, int );
++        va_end( args );
++        TRACE( "hwnd %p op %d %d\n", win->hwnd, operation, enable );
++        return enable ? -EINVAL : 0;
++    }
++    case 17: /* NATIVE_WINDOW_SET_BUFFERS_STICKY_TRANSFORM */
++    case 19: /* NATIVE_WINDOW_SET_BUFFERS_DATASPACE */
++    case 20: /* NATIVE_WINDOW_SET_SURFACE_DAMAGE */
++    case 25: /* NATIVE_WINDOW_ENABLE_FRAME_TIMESTAMPS */
++    case 35: /* NATIVE_WINDOW_SET_AUTO_PREROTATION */
++    case 37: /* NATIVE_WINDOW_SET_DEQUEUE_TIMEOUT */
++    case 40: /* NATIVE_WINDOW_SET_FRAME_RATE */
++        /* optional hints: accepted and ignored */
++        va_end( args );
++        TRACE( "hwnd %p ignoring op %d\n", win->hwnd, operation );
++        return 0;
+     case NATIVE_WINDOW_SET_POST_TRANSFORM_CROP:
+     default:
+         FIXME( "unsupported perform hwnd %p op %d %s\n", win->hwnd, operation,
+@@ -1356,6 +1428,15 @@ static int perform( ANativeWindow *window, int operation, ... )
+     return android_ioctl( IOCTL_PERFORM, &perf, sizeof(perf), NULL, NULL, NULL );
+ }
+ 
++/* WindSurf: some vendor builds of the Android Vulkan loader (OnePlus/Oppo ColorOS)
++ * call function pointers stored right after the AOSP ANativeWindow structure, which
++ * their Surface implementation provides. A non-zero result from the first one makes
++ * the loader skip its vendor path, and every slot stays harmless if called. */
++static int oem_ext_stub( void )
++{
++    return 1;
++}
++
+ struct ANativeWindow *create_ioctl_window( HWND hwnd, BOOL opengl )
+ {
+     struct ioctl_android_create_window req;
+@@ -1377,6 +1458,7 @@ struct ANativeWindow *create_ioctl_window( HWND hwnd, BOOL opengl )
+     win->win.dequeueBuffer            = dequeueBuffer;
+     win->win.queueBuffer              = queueBuffer;
+     win->win.cancelBuffer             = cancelBuffer;
++    for (unsigned int i = 0; i < ARRAY_SIZE(win->oem_ext); i++) win->oem_ext[i] = oem_ext_stub;
+     win->ref  = 1;
+     win->hwnd = hwnd;
+     win->opengl = opengl;

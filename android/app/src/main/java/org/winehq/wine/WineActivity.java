@@ -278,10 +278,19 @@ public class WineActivity extends Activity
     private final void runWine( String loader, String cmdline, File log )
     {
         CountDownLatch latch = new CountDownLatch(1);
-        String[] cmd = { loader,
-                         "c:\\windows\\system32\\explorer.exe",
-                         "/desktop=shell,,android",
-                         cmdline };
+        // WindSurf: the virtual desktop gets the real screen size (Wine's default is
+        // 800x600), and the command line is passed as separate arguments: as one
+        // argument Wine would quote it and look for an exe named after all of it.
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics( dm );
+        int w = Math.max( dm.widthPixels, dm.heightPixels );
+        int h = Math.min( dm.widthPixels, dm.heightPixels );
+        java.util.ArrayList<String> args = new java.util.ArrayList<String>();
+        args.add( loader );
+        args.add( "c:\\windows\\system32\\explorer.exe" );
+        args.add( "/desktop=shell," + w + "x" + h + ",android" );
+        args.addAll( splitCommandLine( cmdline ));
+        String[] cmd = args.toArray( new String[0] );
 
         runOnUiThread( new Runnable() { public void run() {
             try { wine_init(); } finally { latch.countDown(); }
@@ -308,6 +317,26 @@ public class WineActivity extends Activity
             Log.i( LOGTAG, "Wine session ended" );
             runOnUiThread( new Runnable() { public void run() { if (!isFinishing()) finish(); }} );
         }}, "wine-watch" ).start();
+    }
+
+    /* WindSurf: splits a command line on spaces, keeping "quoted parts" together */
+    static java.util.List<String> splitCommandLine( String line )
+    {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        StringBuilder cur = new StringBuilder();
+        boolean quoted = false, any = false;
+        for (int i = 0; i < line.length(); i++)
+        {
+            char c = line.charAt( i );
+            if (c == '"') { quoted = !quoted; any = true; }
+            else if (c == ' ' && !quoted)
+            {
+                if (any) { out.add( cur.toString() ); cur.setLength( 0 ); any = false; }
+            }
+            else { cur.append( c ); any = true; }
+        }
+        if (any) out.add( cur.toString() );
+        return out;
     }
 
     private void createProgressDialog( final int max, final String message )
@@ -922,7 +951,9 @@ public class WineActivity extends Activity
         session.attach( root );
         setContentView( root );
         if (progress_dialog != null) progress_dialog.dismiss();
-        wine_config_changed( getResources().getConfiguration().densityDpi );
+        // WindSurf: Windows programs (games above all) are made for 96 DPI; a phone's
+        // 400-500 DPI makes their windows several times larger than the screen
+        wine_config_changed( 96 );
     }
 
     public void create_window( int hwnd, boolean is_desktop, boolean opengl, int parent )

@@ -1,0 +1,77 @@
+Subject: [PATCH] wined3d: Support the Android Vulkan swapchain.
+
+The Android Vulkan loader only exposes R8G8B8A8 (and R5G6B5) surface formats,
+so a B8G8R8A8 back buffer found no swapchain format; the present blit converts
+between the two. It also only offers the INHERIT composite alpha mode.
+---
+diff --git a/dlls/wined3d/swapchain.c b/dlls/wined3d/swapchain.c
+index 4867cb0..caf6e4b 100644
+--- a/dlls/wined3d/swapchain.c
++++ b/dlls/wined3d/swapchain.c
+@@ -764,6 +764,12 @@ static VkFormat get_swapchain_fallback_format(VkFormat vk_format)
+         case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+         case VK_FORMAT_R16G16B16A16_SFLOAT:
+             return VK_FORMAT_B8G8R8A8_UNORM;
++        /* Android only exposes RGBA swapchain formats; the blit to the
++         * swapchain image converts from the BGRA back buffer. */
++        case VK_FORMAT_B8G8R8A8_UNORM:
++            return VK_FORMAT_R8G8B8A8_UNORM;
++        case VK_FORMAT_B8G8R8A8_SRGB:
++            return VK_FORMAT_R8G8B8A8_SRGB;
+         default:
+             WARN("Unhandled format %#x.\n", vk_format);
+             return VK_FORMAT_UNDEFINED;
+@@ -780,7 +786,7 @@ static VkFormat wined3d_swapchain_vk_select_vk_format(struct wined3d_swapchain_v
+     const struct wined3d_format *format;
+     VkPhysicalDevice vk_physical_device;
+     VkSurfaceFormatKHR *vk_formats;
+-    uint32_t format_count, i;
++    uint32_t format_count, i, attempt;
+     VkFormat vk_format;
+     VkResult vr;
+ 
+@@ -816,10 +822,11 @@ static VkFormat wined3d_swapchain_vk_select_vk_format(struct wined3d_swapchain_v
+         if (vk_formats[i].format == vk_format && vk_formats[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+             break;
+     }
+-    if (i == format_count)
++    for (attempt = 0; i == format_count && attempt < 2; ++attempt)
+     {
+         /* Try to create a swapchain with format conversion. */
+-        vk_format = get_swapchain_fallback_format(vk_format);
++        if ((vk_format = get_swapchain_fallback_format(vk_format)) == VK_FORMAT_UNDEFINED)
++            break;
+         WARN("Failed to find Vulkan swapchain format for %s.\n", debug_d3dformat(desc->backbuffer_format));
+         for (i = 0; i < format_count; ++i)
+         {
+@@ -922,6 +929,7 @@ static HRESULT wined3d_swapchain_vk_create_vulkan_swapchain(struct wined3d_swapc
+     VkSwapchainCreateInfoKHR vk_swapchain_desc;
+     VkWin32SurfaceCreateInfoKHR surface_desc;
+     unsigned int width, height, image_count;
++    VkCompositeAlphaFlagBitsKHR composite_alpha;
+     const struct wined3d_vk_info *vk_info;
+     VkSurfaceCapabilitiesKHR surface_caps;
+     struct wined3d_adapter_vk *adapter_vk;
+@@ -1005,7 +1013,12 @@ static HRESULT wined3d_swapchain_vk_create_vulkan_swapchain(struct wined3d_swapc
+     if (!(usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+         WARN("Transfer not supported for swapchain images.\n");
+ 
+-    if (!(surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR))
++    /* The Android loader only offers INHERIT; the window is opaque anyway. */
++    if (surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
++        composite_alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++    else if (surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR)
++        composite_alpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
++    else
+     {
+         FIXME("Unsupported alpha mode, %#x.\n", surface_caps.supportedCompositeAlpha);
+         goto fail;
+@@ -1035,7 +1048,7 @@ static HRESULT wined3d_swapchain_vk_create_vulkan_swapchain(struct wined3d_swapc
+     vk_swapchain_desc.queueFamilyIndexCount = 0;
+     vk_swapchain_desc.pQueueFamilyIndices = NULL;
+     vk_swapchain_desc.preTransform = surface_caps.currentTransform;
+-    vk_swapchain_desc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++    vk_swapchain_desc.compositeAlpha = composite_alpha;
+     vk_swapchain_desc.presentMode = vk_present_mode;
+     vk_swapchain_desc.clipped = VK_TRUE;
+     vk_swapchain_desc.oldSwapchain = VK_NULL_HANDLE;

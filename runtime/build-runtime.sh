@@ -171,10 +171,19 @@ RUST_OUT="$WORK/rust-target"
     export CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/aarch64-w64-mingw32-clang"
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/x86_64-w64-mingw32-clang"
     export CARGO_TARGET_I686_PC_WINDOWS_GNULLVM_LINKER="$LLVM_MINGW_BIN/i686-w64-mingw32-clang"
+    # link libunwind statically: a prefix has no libunwind.dll, and without it
+    # neither the launcher nor the XInput DLLs load at all
+    export RUSTFLAGS="-C target-feature=+crt-static"
     cargo build --release -p windsurf-launch --target aarch64-pc-windows-gnullvm
     cargo build --release -p windsurf-xinput --target x86_64-pc-windows-gnullvm
     cargo build --release -p windsurf-xinput --target i686-pc-windows-gnullvm
 )
+for pe in "$RUST_OUT"/aarch64-pc-windows-gnullvm/release/windsurf-launch.exe \
+          "$RUST_OUT"/{x86_64,i686}-pc-windows-gnullvm/release/xinput1_4.dll; do
+    if "$LLVM_MINGW_BIN/llvm-objdump" -p "$pe" | grep -qi "DLL Name: lib"; then
+        echo "$pe imports a mingw runtime DLL" >&2; exit 1
+    fi
+done
 
 # ---------------------------------------------------------------- stage
 log "Staging"

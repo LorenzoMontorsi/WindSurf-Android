@@ -1,0 +1,215 @@
+Subject: [PATCH] win32u: Place Vulkan mappings below 4G for WOW64 without placed maps.
+
+Android drivers (Adreno) offer neither VK_EXT_map_memory_placed nor
+VK_EXT_external_memory_host, and their mappings cannot be moved with mremap(),
+so 32-bit programs could not map device memory. Redirect the mmap() imports of
+the vendor libraries during WOW64 maps to place the mapping below 4G.
+---
+diff --git a/dlls/win32u/vulkan.c b/dlls/win32u/vulkan.c
+index 045a53a..f321b2a 100644
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -25,6 +25,9 @@
+ #include "config.h"
+ 
+ #include <dlfcn.h>
++#include <errno.h>
++#include <link.h>
++#include <sys/mman.h>
+ #include <pthread.h>
+ #include <unistd.h>
+ 
+@@ -884,6 +887,157 @@ static VkResult import_semaphore_from_d3dkmt_sync( struct vulkan_device *device,
+     }
+ }
+ 
++#ifdef _WIN64
++/* WindSurf: Android drivers (Adreno) offer neither VK_EXT_map_memory_placed nor
++ * VK_EXT_external_memory_host, and their mappings cannot be moved with mremap(), so
++ * WOW64 programs could not map device memory at all. Emulate placed mappings: the
++ * mmap()/munmap() imports of the vendor libraries are redirected, and while a thread
++ * is inside a WOW64 vkAllocateMemory() or vkMapMemory(), the driver's mappings are
++ * placed in areas reserved below 4G. Such an area is released when the driver
++ * unmaps it, which also covers drivers that map eagerly or sub-allocate. */
++static pthread_mutex_t low_map_mutex = PTHREAD_MUTEX_INITIALIZER;
++static pthread_once_t low_map_once = PTHREAD_ONCE_INIT;
++static BOOL low_map_hooked;
++static BOOL low_map_active;
++static pthread_t low_map_thread;
++static struct { void *addr; size_t len; } *low_maps;
++static unsigned int low_map_count, low_map_size;
++
++static void *low_mmap( void *addr, size_t len, int prot, int flags, int fd, off_t offset )
++{
++    void *low = NULL, *ret;
++    SIZE_T size = len;
++
++    if (!low_map_active || addr || !pthread_equal( pthread_self(), low_map_thread ))
++        return mmap( addr, len, prot, flags, fd, offset );
++
++    if (NtAllocateVirtualMemory( GetCurrentProcess(), &low, zero_bits, &size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE ))
++        return mmap( addr, len, prot, flags, fd, offset );
++
++    if ((ret = mmap( low, len, prot, flags | MAP_FIXED, fd, offset )) == MAP_FAILED)
++    {
++        SIZE_T free_size = 0;
++        int err = errno;
++        WARN( "fixed mmap at %p size %#zx failed, errno %d\n", low, len, err );
++        NtFreeVirtualMemory( GetCurrentProcess(), &low, &free_size, MEM_RELEASE );
++        errno = err;
++        return mmap( addr, len, prot, flags, fd, offset );
++    }
++
++    pthread_mutex_lock( &low_map_mutex );
++    if (low_map_count == low_map_size)
++    {
++        unsigned int new_size = low_map_size ? low_map_size * 2 : 256;
++        void *new_maps = realloc( low_maps, new_size * sizeof(*low_maps) );
++        if (new_maps) { low_maps = new_maps; low_map_size = new_size; }
++    }
++    if (low_map_count < low_map_size)
++    {
++        low_maps[low_map_count].addr = ret;
++        low_maps[low_map_count].len = len;
++        low_map_count++;
++    }
++    pthread_mutex_unlock( &low_map_mutex );
++    TRACE( "placed driver mapping at %p size %#zx\n", ret, len );
++    return ret;
++}
++
++static int low_munmap( void *addr, size_t len )
++{
++    unsigned int i;
++
++    pthread_mutex_lock( &low_map_mutex );
++    for (i = 0; i < low_map_count; i++)
++        if (low_maps[i].addr == addr && low_maps[i].len == len) break;
++    if (i < low_map_count)
++    {
++        SIZE_T free_size = 0;
++        low_maps[i] = low_maps[--low_map_count];
++        pthread_mutex_unlock( &low_map_mutex );
++        TRACE( "releasing driver mapping at %p size %#zx\n", addr, len );
++        /* replacing the view also takes the device pages away */
++        if (!NtFreeVirtualMemory( GetCurrentProcess(), &addr, &free_size, MEM_RELEASE )) return 0;
++        return munmap( addr, len );
++    }
++    pthread_mutex_unlock( &low_map_mutex );
++    return munmap( addr, len );
++}
++
++static int hook_vendor_mmap( struct dl_phdr_info *info, size_t info_size, void *ctx )
++{
++    void *real_mmap = dlsym( RTLD_DEFAULT, "mmap" ), *real_mmap64 = dlsym( RTLD_DEFAULT, "mmap64" );
++    void *real_munmap = dlsym( RTLD_DEFAULT, "munmap" );
++    SIZE_T page = sysconf( _SC_PAGESIZE );
++    unsigned int i;
++
++    if (!info->dlpi_name || !strstr( info->dlpi_name, "/vendor/" )) return 0;
++
++    for (i = 0; i < info->dlpi_phnum; i++)
++    {
++        const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
++        void **ptr, **end, *hook;
++
++        if (ph->p_type != PT_LOAD || !(ph->p_flags & PF_W)) continue;
++        ptr = (void **)((info->dlpi_addr + ph->p_vaddr + 7) & ~(UINT_PTR)7);
++        end = (void **)(info->dlpi_addr + ph->p_vaddr + ph->p_memsz);
++        for (; ptr + 1 <= end; ptr++)
++        {
++            UINT_PTR start;
++
++            if (*ptr == real_mmap || *ptr == real_mmap64) hook = low_mmap;
++            else if (*ptr == real_munmap) hook = low_munmap;
++            else continue;
++            start = (UINT_PTR)ptr & ~(page - 1);
++            if (mprotect( (void *)start, page, PROT_READ | PROT_WRITE ))
++            {
++                WARN( "cannot hook %s, errno %d\n", info->dlpi_name, errno );
++                continue;
++            }
++            *ptr = hook;
++            if (hook == low_mmap) low_map_hooked = TRUE;
++            TRACE( "hooked %s in %s at %p\n", hook == low_mmap ? "mmap" : "munmap", info->dlpi_name, ptr );
++        }
++    }
++    return 0;
++}
++
++static void hook_vendor_libs(void)
++{
++    dl_iterate_phdr( hook_vendor_mmap, NULL );
++    if (!low_map_hooked) WARN( "no vendor mmap import found\n" );
++}
++
++/* returns TRUE if the caller must call low_map_end() after the driver call */
++static BOOL low_map_begin( struct vulkan_physical_device *physical_device )
++{
++    if (!NtCurrentTeb()->WowTebOffset || physical_device->map_placed_align || physical_device->external_memory_align)
++        return FALSE;
++    pthread_once( &low_map_once, hook_vendor_libs );
++    if (!low_map_hooked) return FALSE;
++    pthread_mutex_lock( &low_map_mutex );
++    while (low_map_active)
++    {
++        pthread_mutex_unlock( &low_map_mutex );
++        sched_yield();
++        pthread_mutex_lock( &low_map_mutex );
++    }
++    low_map_thread = pthread_self();
++    low_map_active = TRUE;
++    pthread_mutex_unlock( &low_map_mutex );
++    return TRUE;
++}
++
++static void low_map_end(void)
++{
++    pthread_mutex_lock( &low_map_mutex );
++    low_map_active = FALSE;
++    pthread_mutex_unlock( &low_map_mutex );
++}
++#else
++static BOOL low_map_begin( struct vulkan_physical_device *physical_device ) { return FALSE; }
++static void low_map_end(void) {}
++#endif
++
+ static VkResult win32u_vkAllocateMemory( VkDevice client_device, const VkMemoryAllocateInfo *client_alloc_info,
+                                          const VkAllocationCallbacks *allocator, VkDeviceMemory *ret )
+ {
+@@ -1004,7 +1158,12 @@ static VkResult win32u_vkAllocateMemory( VkDevice client_device, const VkMemoryA
+         }
+     }
+ 
+-    if ((res = device->p_vkAllocateMemory( device->host.device, alloc_info, NULL, &host_device_memory ))) goto failed;
++    {
++        BOOL low = low_map_begin( device->physical_device );
++        res = device->p_vkAllocateMemory( device->host.device, alloc_info, NULL, &host_device_memory );
++        if (low) low_map_end();
++    }
++    if (res) goto failed;
+ 
+     if (export_info)
+     {
+@@ -1179,12 +1338,16 @@ static VkResult win32u_vkMapMemory2KHR( VkDevice client_device, const VkMemoryMa
+         }
+     }
+ 
+-    if (device->p_vkMapMemory2KHR)
+-        res = device->p_vkMapMemory2KHR( device->host.device, &info, data );
+-    else
+     {
+-        if (info.pNext) FIXME( "struct extension chain not implemented!\n" );
+-        res = device->p_vkMapMemory( device->host.device, info.memory, info.offset, info.size, info.flags, data );
++        BOOL low = !placed_info.pPlacedAddress && low_map_begin( physical_device );
++        if (device->p_vkMapMemory2KHR)
++            res = device->p_vkMapMemory2KHR( device->host.device, &info, data );
++        else
++        {
++            if (info.pNext) FIXME( "struct extension chain not implemented!\n" );
++            res = device->p_vkMapMemory( device->host.device, info.memory, info.offset, info.size, info.flags, data );
++        }
++        if (low) low_map_end();
+     }
+ 
+     if (placed_info.pPlacedAddress)
