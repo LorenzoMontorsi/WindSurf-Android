@@ -77,6 +77,7 @@ public class WineActivity extends Activity
     public native void wine_surface_changed( int hwnd, Surface surface, boolean opengl );
     public native boolean wine_motion_event( int hwnd, int action, int x, int y, int state, int vscroll );
     public native boolean wine_keyboard_event( int hwnd, int action, int keycode, int state );
+    public native boolean wine_mouse_input( int hwnd, int dx, int dy, int flags );
 
     private final String LOGTAG = "wine";
     private ProgressDialog progress_dialog;
@@ -153,6 +154,13 @@ public class WineActivity extends Activity
     {
         if (desktop_window == null) return false;
         return wine_keyboard_event( desktop_window.hwnd, down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, keycode, 0 );
+    }
+
+    /** Sends raw mouse input to Wine: MOUSEEVENTF_* flags, relative motion unless ABSOLUTE. */
+    public boolean injectMouse( int dx, int dy, int flags )
+    {
+        if (desktop_window == null) return false;
+        return wine_mouse_input( desktop_window.hwnd, dx, dy, flags );
     }
 
     /** Kills every process of the Wine session and closes the activity. */

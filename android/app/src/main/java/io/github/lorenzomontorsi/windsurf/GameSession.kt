@@ -36,7 +36,11 @@ class GameSession(private val activity: WineActivity) {
     private val prefs = Prefs(activity)
     private val launcher = Launcher(activity)
     private val handler = Handler(Looper.getMainLooper())
-    private val pad = VirtualPad(prefs.inputMode) { key, down -> activity.injectKey(key, down) }
+    private val pad = VirtualPad(
+        prefs.inputMode,
+        keySink = { key, down -> activity.injectKey(key, down) },
+        mouseSink = { dx, dy, flags -> activity.injectMouse(dx, dy, flags) },
+    )
     private var overlay: ControllerOverlay? = null
     private var editBar: View? = null
     private var vibrating = false

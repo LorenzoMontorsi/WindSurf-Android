@@ -1,0 +1,60 @@
+Subject: [PATCH] wineandroid.drv: Add relative mouse input from Java.
+
+The on-screen controller moves the mouse with its right stick; games reading
+the mouse through DirectInput need relative motion, which wine_motion_event
+cannot send.
+---
+--- a/dlls/wineandroid.drv/window.c
++++ b/dlls/wineandroid.drv/window.c
+@@ -338,6 +338,31 @@
+ 
+ 
+ /***********************************************************************
++ *           mouse_input
++ *
++ * WindSurf: raw mouse input from the on-screen controller. flags are MOUSEEVENTF_*
++ * values; without MOUSEEVENTF_ABSOLUTE, dx/dy are relative motion, which is what
++ * games reading the mouse through DirectInput or raw input expect.
++ */
++jboolean mouse_input( JNIEnv *env, jobject obj, jint win, jint dx, jint dy, jint flags )
++{
++    union event_data data;
++
++    data.type = MOTION_EVENT;
++    data.motion.hwnd = LongToHandle( win );
++    data.motion.input.type           = INPUT_MOUSE;
++    data.motion.input.mi.dx          = dx;
++    data.motion.input.mi.dy          = dy;
++    data.motion.input.mi.mouseData   = 0;
++    data.motion.input.mi.time        = 0;
++    data.motion.input.mi.dwExtraInfo = 0;
++    data.motion.input.mi.dwFlags     = flags;
++    send_event( &data );
++    return JNI_TRUE;
++}
++
++
++/***********************************************************************
+  *           init_event_queue
+  */
+ static void init_event_queue(void)
+--- a/dlls/wineandroid.drv/android.h
++++ b/dlls/wineandroid.drv/android.h
+@@ -153,6 +153,7 @@
+                              jboolean client );
+ extern jboolean motion_event( JNIEnv *env, jobject obj, jint win, jint action,
+                               jint x, jint y, jint state, jint vscroll );
++extern jboolean mouse_input( JNIEnv *env, jobject obj, jint win, jint dx, jint dy, jint flags );
+ extern jboolean keyboard_event( JNIEnv *env, jobject obj, jint win, jint action,
+                                 jint keycode, jint state );
+ 
+--- a/dlls/wineandroid.drv/init.c
++++ b/dlls/wineandroid.drv/init.c
+@@ -337,6 +337,7 @@
+     { "wine_surface_changed", "(ILandroid/view/Surface;Z)V", surface_changed },
+     { "wine_motion_event", "(IIIIII)Z", motion_event },
+     { "wine_keyboard_event", "(IIII)Z", keyboard_event },
++    { "wine_mouse_input", "(IIII)Z", mouse_input },
+     { "wine_init", "()V", wine_init_jni }
+ };
+ 

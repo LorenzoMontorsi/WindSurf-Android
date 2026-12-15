@@ -48,30 +48,38 @@ data class Element(
     val color: Int = 0xFFFFFFFF.toInt(),
     /** Keyboard mode: key for a button, or up/down/left/right keys for a stick/d-pad. */
     val keys: IntArray = IntArray(0),
+    /** Keyboard mode: mouse button ([Mouse.LEFT]/[Mouse.RIGHT]) instead of a key, or [Mouse.MOVE] for a stick. */
+    val mouse: Int = 0,
 )
+
+/** Mouse actions of keyboard mode. */
+object Mouse {
+    const val LEFT = 1
+    const val RIGHT = 2
+    const val MOVE = 3
+}
 
 object PadLayout {
     /** Default layout, modelled on the PCSX2 / AetherSX2 touch controls for landscape. */
     fun defaults(): List<Element> = listOf(
-        Element("l2", Kind.SHOULDER, 0.08f, 0.09f, 0.11f, "L2", XButton.LT, keys = intArrayOf(KeyEvent.KEYCODE_SHIFT_LEFT)),
+        Element("l2", Kind.SHOULDER, 0.08f, 0.09f, 0.11f, "L2", XButton.LT, mouse = Mouse.RIGHT),
         Element("l1", Kind.SHOULDER, 0.08f, 0.23f, 0.11f, "L1", XButton.LEFT_SHOULDER, keys = intArrayOf(KeyEvent.KEYCODE_Q)),
-        Element("r2", Kind.SHOULDER, 0.92f, 0.09f, 0.11f, "R2", XButton.RT, keys = intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT)),
+        Element("r2", Kind.SHOULDER, 0.92f, 0.09f, 0.11f, "R2", XButton.RT, mouse = Mouse.LEFT),
         Element("r1", Kind.SHOULDER, 0.92f, 0.23f, 0.11f, "R1", XButton.RIGHT_SHOULDER, keys = intArrayOf(KeyEvent.KEYCODE_R)),
 
         Element("dpad", Kind.DPAD, 0.12f, 0.52f, 0.34f, keys = intArrayOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)),
         Element("lstick", Kind.STICK, 0.27f, 0.78f, 0.32f, keys = intArrayOf(
             KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D)),
-        Element("rstick", Kind.STICK, 0.73f, 0.78f, 0.32f, keys = intArrayOf(
-            KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_L)),
+        Element("rstick", Kind.STICK, 0.73f, 0.78f, 0.32f, mouse = Mouse.MOVE),
 
         Element("triangle", Kind.BUTTON, 0.88f, 0.38f, 0.13f, bit = XButton.Y, symbol = Symbol.TRIANGLE, color = 0xFF3FC79A.toInt(), keys = intArrayOf(KeyEvent.KEYCODE_E)),
         Element("circle", Kind.BUTTON, 0.955f, 0.52f, 0.13f, bit = XButton.B, symbol = Symbol.CIRCLE, color = 0xFFF0606A.toInt(), keys = intArrayOf(KeyEvent.KEYCODE_ESCAPE)),
         Element("cross", Kind.BUTTON, 0.88f, 0.66f, 0.13f, bit = XButton.A, symbol = Symbol.CROSS, color = 0xFF7C9CF2.toInt(), keys = intArrayOf(KeyEvent.KEYCODE_ENTER)),
         Element("square", Kind.BUTTON, 0.805f, 0.52f, 0.13f, bit = XButton.X, symbol = Symbol.SQUARE, color = 0xFFE58BD0.toInt(), keys = intArrayOf(KeyEvent.KEYCODE_SPACE)),
 
-        Element("l3", Kind.BUTTON, 0.40f, 0.86f, 0.09f, "L3", XButton.LEFT_THUMB, keys = intArrayOf(KeyEvent.KEYCODE_C)),
-        Element("r3", Kind.BUTTON, 0.60f, 0.86f, 0.09f, "R3", XButton.RIGHT_THUMB, keys = intArrayOf(KeyEvent.KEYCODE_V)),
+        Element("l3", Kind.BUTTON, 0.40f, 0.86f, 0.09f, "L3", XButton.LEFT_THUMB, keys = intArrayOf(KeyEvent.KEYCODE_SHIFT_LEFT)),
+        Element("r3", Kind.BUTTON, 0.60f, 0.86f, 0.09f, "R3", XButton.RIGHT_THUMB, keys = intArrayOf(KeyEvent.KEYCODE_CTRL_LEFT)),
         Element("select", Kind.PILL, 0.37f, 0.10f, 0.07f, "SELECT", XButton.BACK, keys = intArrayOf(KeyEvent.KEYCODE_TAB)),
         Element("start", Kind.PILL, 0.63f, 0.10f, 0.07f, "START", XButton.START, keys = intArrayOf(KeyEvent.KEYCODE_ENTER)),
         Element("menu", Kind.MENU, 0.50f, 0.10f, 0.08f, "≡"),

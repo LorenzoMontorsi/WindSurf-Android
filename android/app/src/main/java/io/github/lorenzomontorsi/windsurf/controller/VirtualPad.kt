@@ -2,7 +2,11 @@ package io.github.lorenzomontorsi.windsurf.controller
 
 import io.github.lorenzomontorsi.windsurf.NativeBridge
 import io.github.lorenzomontorsi.windsurf.Prefs
+import android.os.Handler
+import android.os.Looper
 import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.roundToInt
 
 /**
@@ -14,6 +18,7 @@ import kotlin.math.roundToInt
 class VirtualPad(
     private var mode: Prefs.InputMode,
     private val keySink: (keycode: Int, down: Boolean) -> Unit,
+    private val mouseSink: (dx: Int, dy: Int, flags: Int) -> Unit = { _, _, _ -> },
 ) {
     /** Axes in -1..1, y down is positive (screen convention). */
     class Sticks {
@@ -30,6 +35,27 @@ class VirtualPad(
 
     private var elements: List<Element> = emptyList()
     private val heldKeys = HashSet<Int>()
+
+    // keyboard mode: mouse buttons held, and the stick that moves the mouse
+    private var heldMouse = 0
+    private var mouseX = 0f
+    private var mouseY = 0f
+    private var mouseFracX = 0f
+    private var mouseFracY = 0f
+    private val handler = Handler(Looper.getMainLooper())
+    private var mouseTicking = false
+    private val mouseTick = object : Runnable {
+        override fun run() {
+            if (mode != Prefs.InputMode.KEYBOARD || (mouseX == 0f && mouseY == 0f)) { mouseTicking = false; return }
+            // squared response: fine aim near the centre, fast turns at the edge
+            fun speed(v: Float) = v.sign * abs(v).pow(2) * MOUSE_SPEED
+            mouseFracX += speed(mouseX); mouseFracY += speed(mouseY)
+            val dx = mouseFracX.toInt(); val dy = mouseFracY.toInt()
+            mouseFracX -= dx; mouseFracY -= dy
+            if (dx != 0 || dy != 0) mouseSink(dx, dy, MOUSEEVENTF_MOVE)
+            handler.postDelayed(this, MOUSE_TICK_MS)
+        }
+    }
 
     fun setElements(list: List<Element>) {
         elements = list
@@ -102,11 +128,15 @@ class VirtualPad(
             Prefs.InputMode.KEYBOARD -> {
                 NativeBridge.padSet(0, physicalConnected, 0, 0, 0, 0, 0, 0, 0)
                 val want = HashSet<Int>()
+                var wantMouse = 0
+                var moveX = 0f; var moveY = 0f
                 for (e in elements) {
                     when (e.kind) {
                         Kind.STICK -> {
                             val (x, y) = if (e.id == "rstick") rx to ry else lx to ly
-                            directionKeys(e, x, y, want)
+                            if (e.mouse == Mouse.MOVE) {
+                                if (abs(x) > DEADZONE || abs(y) > DEADZONE) { moveX = x; moveY = y }
+                            } else directionKeys(e, x, y, want)
                         }
                         Kind.DPAD -> {
                             val x = (if (buttons and XButton.DPAD_RIGHT != 0) 1f else 0f) - (if (buttons and XButton.DPAD_LEFT != 0) 1f else 0f)
@@ -116,12 +146,17 @@ class VirtualPad(
                         else -> {
                             val pressed = e.bit != 0 && (buttons and e.bit != 0 ||
                                 (e.bit == XButton.LT && lt > 0.5f) || (e.bit == XButton.RT && rt > 0.5f))
-                            if (pressed && e.keys.isNotEmpty()) want.add(e.keys[0])
+                            if (pressed && e.mouse == Mouse.LEFT) wantMouse = wantMouse or Mouse.LEFT
+                            else if (pressed && e.mouse == Mouse.RIGHT) wantMouse = wantMouse or Mouse.RIGHT
+                            else if (pressed && e.keys.isNotEmpty()) want.add(e.keys[0])
                         }
                     }
                 }
                 for (k in heldKeys.toList()) if (k !in want) { heldKeys.remove(k); keySink(k, false) }
                 for (k in want) if (heldKeys.add(k)) keySink(k, true)
+                setMouseButtons(wantMouse)
+                mouseX = moveX; mouseY = moveY
+                if ((moveX != 0f || moveY != 0f) && !mouseTicking) { mouseTicking = true; handler.post(mouseTick) }
             }
         }
     }
@@ -134,9 +169,32 @@ class VirtualPad(
         if (x > 0.5f) out.add(e.keys[3])
     }
 
+    private fun setMouseButtons(want: Int) {
+        var flags = 0
+        val changed = want xor heldMouse
+        if (changed and Mouse.LEFT != 0) flags = flags or if (want and Mouse.LEFT != 0) MOUSEEVENTF_LEFTDOWN else MOUSEEVENTF_LEFTUP
+        if (changed and Mouse.RIGHT != 0) flags = flags or if (want and Mouse.RIGHT != 0) MOUSEEVENTF_RIGHTDOWN else MOUSEEVENTF_RIGHTUP
+        heldMouse = want
+        if (flags != 0) mouseSink(0, 0, flags)
+    }
+
     fun releaseAllKeys() {
         for (k in heldKeys) keySink(k, false)
         heldKeys.clear()
+        setMouseButtons(0)
+        mouseX = 0f; mouseY = 0f
+    }
+
+    private companion object {
+        const val MOUSEEVENTF_MOVE = 0x0001
+        const val MOUSEEVENTF_LEFTDOWN = 0x0002
+        const val MOUSEEVENTF_LEFTUP = 0x0004
+        const val MOUSEEVENTF_RIGHTDOWN = 0x0008
+        const val MOUSEEVENTF_RIGHTUP = 0x0010
+        const val DEADZONE = 0.12f
+        /** Pixels per tick at full deflection. */
+        const val MOUSE_SPEED = 22f
+        const val MOUSE_TICK_MS = 16L
     }
 
     /** (low, high) motor speed set by the game, 0..1 each. */
