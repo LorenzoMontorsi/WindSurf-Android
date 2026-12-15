@@ -11,7 +11,7 @@ class Prefs(context: Context) {
     enum class InputMode { XINPUT, KEYBOARD }
     enum class Renderer { OPENGL, VULKAN, GDI }
 
-    val inputMode get() = if (sp.getString("input_mode", "xinput") == "keyboard") InputMode.KEYBOARD else InputMode.XINPUT
+    val inputMode get() = if (sp.getString("input_mode", "keyboard") != "xinput") InputMode.KEYBOARD else InputMode.XINPUT
     val showOverlay get() = sp.getBoolean("show_overlay", true)
     val overlayOpacity get() = sp.getInt("overlay_opacity", 60).coerceIn(10, 100) / 100f
     val vibrateOnTouch get() = sp.getBoolean("haptics", true)
