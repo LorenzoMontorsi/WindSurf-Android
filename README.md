@@ -8,6 +8,16 @@ Tap an `.exe` or `.msi` in any file manager, choose **WindSurf**, and the progra
 
 > **Status: experimental.** The app, the controller and the native parts build and pass their tests. The Wine runtime builds from `runtime/build-runtime.sh`. It has not yet been tested on enough devices to promise that a given game runs. See [Status](#status).
 
+## ⚠️ Legal notice: use only software you legally own
+
+**You MUST legally own every program and game you run with WindSurf Android.** WindSurf Android is only a compatibility layer: it contains no games, no commercial software and no copy-protection bypass. It does not help anyone obtain software. Any program you run with it must be a copy you have bought or otherwise obtained legally (for example from the original disc, GOG, Steam or the publisher), and you must use it under the terms of its licence.
+
+**The owner of this project repudiates illegality, pirated copies and anything connected with them:** cracks, warez, unauthorized downloads, key generators and the distribution of copyrighted software. Do not use this project for any of them, and do not ask for help with them in issues or discussions.
+
+**The owner of this project is NOT responsible for any misuse of this software.** You alone are responsible for what you run with it and for complying with the copyright and licence terms of that software and with the laws of your country. The games named in this README (such as *No One Lives Forever* and *Mafia*) were tested with legally owned copies; they belong to their respective rights holders, who have no connection with this project.
+
+> **🇮🇹 Avviso legale.** L'utilizzatore **DEVE possedere LEGALMENTE** il software che vuole utilizzare con WindSurf Android. Il Proprietario di questo progetto **ripudia l'illegalità, le copie pirata e qualsiasi cosa legata ad esse** (crack, warez, download non autorizzati, generatori di chiavi, distribuzione di software protetto da diritto d'autore) e pertanto **NON è responsabile di un cattivo utilizzo di questo software**. Ogni responsabilità sull'uso e sul rispetto delle licenze e delle leggi vigenti ricade esclusivamente sull'utilizzatore.
+
 ## How it works
 
 | Part | What it does | Code |
@@ -151,3 +161,5 @@ What still needs real devices:
 ## License
 
 GNU LGPL 2.1 or later, like Wine (see `LICENSE`). `WineActivity.java` comes from Wine (LGPL 2.1+) and is marked as modified. Bundled components keep their licenses: FEX (MIT), DXVK (zlib), FreeType (FTL/GPLv2).
+
+The licence covers WindSurf Android's own code only and grants no rights to the programs you run with it. See the [legal notice](#️-legal-notice-use-only-software-you-legally-own).
