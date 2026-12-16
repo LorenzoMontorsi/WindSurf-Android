@@ -162,4 +162,4 @@ What still needs real devices:
 
 GNU LGPL 2.1 or later, like Wine (see `LICENSE`). `WineActivity.java` comes from Wine (LGPL 2.1+) and is marked as modified. Bundled components keep their licenses: FEX (MIT), DXVK (zlib), FreeType (FTL/GPLv2).
 
-The licence covers WindSurf Android's own code only and grants no rights to the programs you run with it. See the [legal notice](#️-legal-notice-use-only-software-you-legally-own).
+The licence covers WindSurf Android's own code only and grants no rights to the programs you run with it. See the legal notice at the top of this README.
