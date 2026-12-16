@@ -1,0 +1,23 @@
+Subject: [PATCH] explorer: Make a new desktop the input desktop.
+
+wineandroid.drv sends keyboard and relative mouse input without a window,
+so the server gives it to the input desktop. explorer /desktop=shell runs
+the programs on its new desktop but left "Default" as the input desktop:
+DirectInput, which reads raw input and low level hooks of its own desktop,
+never saw a key (Mafia).
+---
+diff --git a/programs/explorer/desktop.c b/programs/explorer/desktop.c
+index ce70c5d..d229225 100644
+--- a/programs/explorer/desktop.c
++++ b/programs/explorer/desktop.c
+@@ -1260,6 +1260,10 @@ void manage_desktop( WCHAR *arg )
+             ExitProcess( 1 );
+         }
+         SetThreadDesktop( desktop );
++        /* make it the input desktop too: drivers that send hardware input
++         * without a window (wineandroid) would otherwise feed the default
++         * desktop, where no program of this desktop sees it */
++        SwitchDesktop( desktop );
+     }
+ 
+     /* the desktop process should always have an admin token */

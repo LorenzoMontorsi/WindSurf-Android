@@ -189,6 +189,10 @@ class Launcher(private val context: Context) {
             "WINDSURF_PAD=" + toZ(padFile.path),
             "DXVK_LOG_LEVEL=none",
             "WINEFSYNC=0",
+            // FEX: x86 memory ordering (TSO) and 80-bit x87 cost a lot on ARM; most
+            // games run right without them (Mafia: 6 -> 13 fps on a Snapdragon 8s Gen 3)
+            "FEX_TSOENABLED=" + (if (prefs.accurateX86) "1" else "0"),
+            "FEX_X87REDUCEDPRECISION=" + (if (prefs.accurateX86) "0" else "1"),
         )
         // WineActivity splits this on spaces outside quotes
         val cmdline = "\"" + toZ(File(rt.runtimeExtras, "bin/windsurf-launch.exe").path) + "\" \"" +

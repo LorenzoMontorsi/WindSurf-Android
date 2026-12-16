@@ -23,6 +23,7 @@ class Prefs(context: Context) {
             else -> Renderer.OPENGL
         }
     val dxvk get() = sp.getBoolean("dxvk", false)
+    val accurateX86 get() = sp.getBoolean("accurate_x86", false)
     val wineDebug: String? get() = sp.getString("winedebug", "")?.trim()?.takeIf { it.isNotEmpty() }
     val mapStorageToD get() = sp.getBoolean("map_storage", true)
 

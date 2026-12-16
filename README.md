@@ -120,6 +120,13 @@ renders its 3D menu with textures. This needed:
 - WineD3D: Direct3D 8 vertex declarations bind their elements to the old fixed function registers (colour in v5,
   texture coordinates from v7), while the HLSL fixed function shader numbers its inputs in order. Elements are now
   matched by semantic, or colours and texture coordinates read as zero and every surface shows a single colour (`0009`).
+- explorer: `explorer /desktop=shell` runs the programs on its new desktop, but "Default" stayed the input desktop, which
+  is where the server sends input that comes without a window. DirectInput (raw input and low level hooks) never saw a
+  key or a mouse move. The new desktop is now also the input desktop (`0010`), and the pad's relative mouse moves are
+  sent without a window, like a real mouse's (`0007`).
+- FEX: by default WindSurf turns off the x86 memory ordering emulation (TSO) and 80-bit x87 maths
+  (`FEX_TSOENABLED=0`, `FEX_X87REDUCEDPRECISION=1`). That takes the menu from about 6 to 13 fps. If a multithreaded
+  program crashes or computes wrong values, Settings → "Accurate x86 emulation" turns both back on.
 
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games are slow:
 the x86 code runs through FEX.

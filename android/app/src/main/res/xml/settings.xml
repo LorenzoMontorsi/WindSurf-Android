@@ -20,6 +20,8 @@
             app:defaultValue="false" app:iconSpaceReserved="false" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/pref_cat_system" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat app:key="accurate_x86" app:title="@string/pref_accurate_x86" app:summary="@string/pref_accurate_x86_summary"
+            app:defaultValue="false" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="map_storage" app:title="@string/pref_map_storage" app:defaultValue="true" app:iconSpaceReserved="false" />
         <EditTextPreference app:key="winedebug" app:title="@string/pref_winedebug" app:defaultValue=""
             app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />

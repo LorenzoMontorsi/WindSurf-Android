@@ -21,7 +21,7 @@ cannot send.
 +    union event_data data;
 +
 +    data.type = MOTION_EVENT;
-+    data.motion.hwnd = LongToHandle( win );
++    data.motion.hwnd = 0;  /* no window: the input desktop gets it, like a real mouse */
 +    data.motion.input.type           = INPUT_MOUSE;
 +    data.motion.input.mi.dx          = dx;
 +    data.motion.input.mi.dy          = dy;

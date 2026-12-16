@@ -58,6 +58,8 @@
     <string name="pref_renderer">Direct3D renderer (WineD3D)</string>
     <string name="pref_dxvk">DXVK (Direct3D 8–11 over Vulkan)</string>
     <string name="pref_dxvk_summary">Faster on GPUs with good Vulkan drivers. Experimental.</string>
+    <string name="pref_accurate_x86">Accurate x86 emulation</string>
+    <string name="pref_accurate_x86_summary">Emulates the x86 memory ordering and 80-bit x87 maths. Much slower: turn it on only if a multithreaded program crashes or computes wrong values.</string>
     <string name="pref_cat_system">System</string>
     <string name="pref_map_storage">Phone storage as drive D:</string>
     <string name="pref_winedebug">WINEDEBUG (log to files/log)</string>
