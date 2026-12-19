@@ -1,0 +1,29 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wineandroid.drv: send accumulated mouse motion right away.
+
+win32u accumulates hardware mouse motion and only sends it to the server
+with the next button event or a flush; winex11 and winewayland flush after
+their events, wineandroid did not, so relative motion from the on-screen
+stick only reached games (DirectInput, raw input) on the next click.
+---
+--- a/dlls/wineandroid.drv/window.c
++++ b/dlls/wineandroid.drv/window.c
+@@ -484,6 +484,8 @@
+ 
+         case MOTION_EVENT:
+             {
++                static const INPUT flush_motion = { .type = INPUT_MOUSE, .mi.dwFlags = MOUSEEVENTF_MOVE_NOCOALESCE };
++
+                 if (event->data.motion.input.mi.dwFlags & (MOUSEEVENTF_LEFTDOWN|MOUSEEVENTF_RIGHTDOWN|MOUSEEVENTF_MIDDLEDOWN))
+                     TRACE( "BUTTONDOWN pos %d,%d hwnd %p flags %x\n",
+                            event->data.motion.input.mi.dx, event->data.motion.input.mi.dy,
+@@ -498,6 +500,9 @@
+                            event->data.motion.hwnd, event->data.motion.input.mi.dwFlags );
+ 
+                 NtUserSendHardwareInput( event->data.motion.hwnd, 0, &event->data.motion.input, 0 );
++                /* win32u keeps mouse motion until another input comes; send it now, as
++                 * winex11 and winewayland do, or games only see it on the next click */
++                NtUserSendHardwareInput( 0, 0, &flush_motion, 0 );
+             }
+             break;
+ 
