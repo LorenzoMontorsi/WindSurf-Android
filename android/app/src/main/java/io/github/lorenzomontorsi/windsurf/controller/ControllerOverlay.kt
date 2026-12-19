@@ -96,7 +96,10 @@ class ControllerOverlay(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val x = ev.getX(i); val y = ev.getY(i)
-                val e = find(x, y) ?: return owner.isNotEmpty() // let Wine have it
+                // with the pad shown the mouse is the right stick: a touch outside the controls
+                // is swallowed, else it would jump the cursor or turn the camera; with the pad
+                // hidden, Wine gets it as a mouse click (installers, desktop programs)
+                val e = find(x, y) ?: return owner.isNotEmpty() || (controlsVisible && !editMode)
                 owner[id] = e
                 if (editMode) {
                     selected = e
