@@ -56,7 +56,7 @@
     <string name="pref_dxvk">DXVK (Direct3D 8–11 su Vulkan)</string>
     <string name="pref_dxvk_summary">Più veloce sulle GPU con buoni driver Vulkan. Sperimentale.</string>
     <string name="pref_accurate_x86">Emulazione x86 accurata</string>
-    <string name="pref_accurate_x86_summary">Emula l\'ordine della memoria x86 e la matematica x87 a 80 bit. Molto più lenta: attivala solo se un programma multithread si blocca o calcola valori sbagliati.</string>
+    <string name="pref_accurate_x86_summary">Emula del tutto l\'ordine della memoria x86 e la matematica x87 a 80 bit. Molto più lenta: attivala solo se un programma si blocca o calcola valori sbagliati.</string>
     <string name="pref_cat_system">Sistema</string>
     <string name="pref_map_storage">Memoria del telefono come disco D:</string>
     <string name="pref_winedebug">WINEDEBUG (log in files/log)</string>

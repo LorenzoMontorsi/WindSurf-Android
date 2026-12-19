@@ -134,9 +134,11 @@ renders its 3D menu with textures. This needed:
   is where the server sends input that comes without a window. DirectInput (raw input and low level hooks) never saw a
   key or a mouse move. The new desktop is now also the input desktop (`0010`), and the pad's relative mouse moves are
   sent without a window, like a real mouse's (`0007`).
-- FEX: by default WindSurf turns off the x86 memory ordering emulation (TSO) and 80-bit x87 maths
-  (`FEX_TSOENABLED=0`, `FEX_X87REDUCEDPRECISION=1`). That takes the menu from about 6 to 13 fps. If a multithreaded
-  program crashes or computes wrong values, Settings → "Accurate x86 emulation" turns both back on.
+- FEX: by default WindSurf uses 64-bit maths for x87 and doesn't keep x86 memory ordering for vector and
+  memcpy/memset accesses (`FEX_X87REDUCEDPRECISION=1`, `FEX_VECTORTSOENABLED=0`, `FEX_MEMCPYSETTSOENABLED=0`). That
+  takes the menu from about 7 to 13 fps. The ordering of plain loads and stores (`FEX_TSOENABLED`) always stays on:
+  0.3.0 turned it off too, and the lock-free wined3d command queue got corrupted (Mafia hung on the profile screen).
+  If a program crashes or computes wrong values, Settings → "Accurate x86 emulation" turns everything back on.
 
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games are slow:
 the x86 code runs through FEX.
