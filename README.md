@@ -39,7 +39,7 @@ Tap an `.exe` or `.msi` in any file manager, choose **WindSurf**, and the progra
 - **Keyboard mode** (default, since most older games have no controller support): D-pad → arrow keys, left stick → WASD, right stick → mouse movement, R2 → left click, L2 → right click, ✕ → Enter, ○ → Esc, □ → Space, △ → E, L1 → Q, R1 → R, L3 → Shift, R3 → Ctrl, Select → Tab, Start → Enter.
 - Bluetooth/USB gamepads work too and are merged with the touch controls.
 - In-game menu (≡ button at the top, or Back): hide the controller, edit the layout (drag, resize), soft keyboard, switch mode, quit.
-- Touches outside the controls go to the game as mouse input.
+- With the controller shown, touches outside the controls are ignored: the mouse is the right stick, and a stray touch would jump the cursor or turn the camera. Hide the controller (≡) to use touches as mouse clicks, e.g. for installers.
 
 ### The launch, step by step
 
@@ -134,6 +134,9 @@ renders its 3D menu with textures. This needed:
   is where the server sends input that comes without a window. DirectInput (raw input and low level hooks) never saw a
   key or a mouse move. The new desktop is now also the input desktop (`0010`), and the pad's relative mouse moves are
   sent without a window, like a real mouse's (`0007`).
+- wineandroid.drv: win32u keeps mouse motion until the driver flushes it, as winex11 and winewayland do after their
+  events. wineandroid didn't, so the right stick's moves only reached the game with the next click: the camera didn't
+  turn and the menu cursor didn't move. The driver now sends them right away (`0011`).
 - FEX: by default WindSurf uses 64-bit maths for x87 and doesn't keep x86 memory ordering for vector and
   memcpy/memset accesses (`FEX_X87REDUCEDPRECISION=1`, `FEX_VECTORTSOENABLED=0`, `FEX_MEMCPYSETTSOENABLED=0`). That
   takes the menu from about 7 to 13 fps. The ordering of plain loads and stores (`FEX_TSOENABLED`) always stays on:
@@ -141,7 +144,8 @@ renders its 3D menu with textures. This needed:
   If a program crashes or computes wrong values, Settings → "Accurate x86 emulation" turns everything back on.
 
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games are slow:
-the x86 code runs through FEX.
+the x86 code runs through FEX. In Mafia some edges show thin black lines, and now and then a stretched triangle
+crosses the screen (being investigated).
 
 x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
