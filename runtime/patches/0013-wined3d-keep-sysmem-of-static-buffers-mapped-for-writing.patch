@@ -1,0 +1,22 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wined3d: keep sysmem of static buffers mapped for writing.
+
+Otherwise every map after an upload reallocates the system memory copy
+and downloads the buffer again.
+---
+--- a/dlls/wined3d/buffer.c
++++ b/dlls/wined3d/buffer.c
+@@ -602,6 +602,13 @@ static HRESULT buffer_resource_sub_resource_map(struct wined3d_resource *resourc
+ 
+         if (flags & WINED3D_MAP_WRITE)
+             wined3d_buffer_invalidate_range(buffer, ~WINED3D_LOCATION_SYSMEM, dirty_offset, dirty_size);
++
++        /* Keep the system memory copy of static buffers the application
++         * writes to. Evicting it after the upload means the next map has to
++         * allocate it and download the data again; games that lock their
++         * static buffers every frame (Mafia) lose half their frame rate. */
++        if ((flags & WINED3D_MAP_WRITE) && !(resource->usage & WINED3DUSAGE_DYNAMIC))
++            buffer->resource.pin_sysmem = 1;
+     }
+     else
+     {

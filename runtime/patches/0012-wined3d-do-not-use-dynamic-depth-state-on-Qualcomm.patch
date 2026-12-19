@@ -1,0 +1,27 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wined3d: do not use dynamic depth state on Qualcomm.
+
+The Adreno driver loses depth writes along the shared edges of triangles
+when depth test/write/compare are set with VK_EXT_extended_dynamic_state;
+later geometry then shows through as thin lines. Fall back to static
+pipeline depth/stencil state there.
+---
+--- a/dlls/wined3d/adapter_vk.c
++++ b/dlls/wined3d/adapter_vk.c
+@@ -2601,6 +2601,16 @@ static BOOL wined3d_adapter_vk_init(struct wined3d_adapter_vk *adapter_vk,
+         VK_CALL(vkGetPhysicalDeviceProperties(adapter_vk->physical_device, &properties2.properties));
+     adapter_vk->device_limits = properties2.properties.limits;
+ 
++    /* The Qualcomm driver drops depth writes along triangle edges when the
++     * depth state is set dynamically: geometry drawn later shows through
++     * as thin lines (Mafia). Use static depth/stencil pipeline state. */
++    if (properties2.properties.vendorID == 0x5143
++            && vk_info->supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE])
++    {
++        WARN("Disabling VK_EXT_extended_dynamic_state on Qualcomm.\n");
++        vk_info->supported[WINED3D_VK_EXT_EXTENDED_DYNAMIC_STATE] = FALSE;
++    }
++
+     VK_CALL(vkGetPhysicalDeviceMemoryProperties(adapter_vk->physical_device, &adapter_vk->memory_properties));
+ 
+     if (id_properties.deviceLUIDValid)

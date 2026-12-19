@@ -142,10 +142,15 @@ renders its 3D menu with textures. This needed:
   takes the menu from about 7 to 13 fps. The ordering of plain loads and stores (`FEX_TSOENABLED`) always stays on:
   0.3.0 turned it off too, and the lock-free wined3d command queue got corrupted (Mafia hung on the profile screen).
   If a program crashes or computes wrong values, Settings → "Accurate x86 emulation" turns everything back on.
+- WineD3D on Qualcomm: the Adreno driver loses depth writes along triangle edges when the depth state is set with
+  `VK_EXT_extended_dynamic_state`, so walls drawn later showed through objects as thin black lines. WineD3D now uses
+  static depth/stencil pipeline state on Qualcomm GPUs (`0012`).
+- WineD3D: static vertex buffers the game writes to keep their system memory copy (`0013`). Before, every lock after
+  an upload allocated it and downloaded the buffer again: Mafia's menu goes from 13 to 23 fps, the tutorial runs at
+  about 60.
 
-Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games are slow:
-the x86 code runs through FEX. In Mafia some edges show thin black lines, and now and then a stretched triangle
-crosses the screen (being investigated).
+Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games can be slow:
+the x86 code runs through FEX. In Mafia, now and then a stretched triangle may cross the screen (being investigated).
 
 x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
