@@ -182,6 +182,8 @@ renders its 3D menu with textures. This needed:
 - WineD3D: static vertex buffers the game writes to keep their system memory copy (`0013`). Before, every lock after
   an upload allocated it and downloaded the buffer again: Mafia's menu goes from 13 to 23 fps, the tutorial runs at
   about 60.
+- WineD3D: a swapchain whose window cannot get a Vulkan surface no longer fails (`0014`). On Android DXGI's hidden
+  device window has no surface of its own, so every Direct3D 10/11 device failed with E_OUTOFMEMORY (Factorio).
 
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games can be slow:
 the x86 code runs through FEX. In Mafia, now and then a stretched triangle may cross the screen (being investigated).

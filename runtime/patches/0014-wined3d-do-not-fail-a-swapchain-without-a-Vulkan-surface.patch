@@ -1,0 +1,27 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wined3d: do not fail a swapchain whose window has no Vulkan surface.
+
+On Android, DXGI's hidden device window has no surface of its own, so
+vkCreateWin32SurfaceKHR fails with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR and
+D3D11CreateDevice returned E_OUTOFMEMORY (Factorio). Presenting already
+falls back to a GDI blit when there is no Vulkan swapchain.
+---
+--- a/dlls/wined3d/swapchain.c	2026-12-20 02:44:45.511721875 +0100
++++ b/dlls/wined3d/swapchain.c	2026-12-20 02:44:45.542892604 +0100
+@@ -1868,11 +1868,12 @@
+         return hr;
+     }
+ 
++    /* A window without a surface of its own, such as DXGI's hidden device
++     * window on Android, cannot get a Vulkan surface. That swapchain is never
++     * presented; if it is, swapchain_vk_present() falls back to a GDI blit.
++     * Failing here would fail D3D11CreateDevice() (Factorio). */
+     if (FAILED(hr = wined3d_swapchain_vk_create_vulkan_swapchain(swapchain_vk)))
+-    {
+-        WARN("Failed to create a Vulkan swapchain, hr %#lx.\n", hr);
+-        return hr;
+-    }
++        WARN("Failed to create a Vulkan swapchain, hr %#lx; presenting through GDI.\n", hr);
+ 
+     return WINED3D_OK;
+ }
