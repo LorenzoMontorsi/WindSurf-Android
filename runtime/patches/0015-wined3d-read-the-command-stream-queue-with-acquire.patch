@@ -1,0 +1,48 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wined3d: read the command stream queue positions with acquire semantics.
+
+A volatile read orders nothing on ARM64: the command stream thread could see
+the new head and still read the old contents of the packet ("Invalid
+opcode", then no more frames). x86 does not reorder loads, so this only
+shows in ARM64 and ARM64EC builds (Factorio, a 64-bit game, froze).
+---
+--- a/dlls/wined3d/cs.c	2026-12-20 03:00:46.956442783 +0100
++++ b/dlls/wined3d/cs.c	2026-12-20 03:00:55.804841743 +0100
+@@ -3387,7 +3387,7 @@
+ static BOOL wined3d_cs_queue_is_empty(const struct wined3d_cs *cs, const struct wined3d_cs_queue *queue)
+ {
+     wined3d_from_cs(cs);
+-    return *(volatile ULONG *)&queue->head == queue->tail;
++    return (ULONG)ReadAcquire((LONG *)&queue->head) == queue->tail;
+ }
+ 
+ static void wined3d_cs_queue_submit(struct wined3d_cs_queue *queue, struct wined3d_cs *cs)
+@@ -3455,7 +3455,7 @@
+ 
+     for (;;)
+     {
+-        ULONG tail = (*(volatile ULONG *)&queue->tail) & WINED3D_CS_QUEUE_MASK;
++        ULONG tail = ((ULONG)ReadAcquire((LONG *)&queue->tail)) & WINED3D_CS_QUEUE_MASK;
+         ULONG new_pos;
+ 
+         /* Empty. */
+@@ -3500,7 +3500,7 @@
+         return wined3d_cs_st_finish(context, queue_id);
+ 
+     TRACE_(d3d_perf)("Waiting for queue %u to be empty.\n", queue_id);
+-    while (cs->queue[queue_id].head != *(volatile ULONG *)&cs->queue[queue_id].tail)
++    while (cs->queue[queue_id].head != (ULONG)ReadAcquire((LONG *)&cs->queue[queue_id].tail))
+         wined3d_pause(&spin_count);
+     TRACE_(d3d_perf)("Queue is now empty.\n");
+ }
+--- a/dlls/wined3d/wined3d_private.h	2026-12-20 03:00:46.956645890 +0100
++++ b/dlls/wined3d/wined3d_private.h	2026-12-20 03:00:55.805124612 +0100
+@@ -3902,7 +3902,7 @@
+ 
+     for (;;)
+     {
+-        tail = *(volatile ULONG *)&cs->queue[WINED3D_CS_QUEUE_DEFAULT].tail;
++        tail = (ULONG)ReadAcquire((LONG *)&cs->queue[WINED3D_CS_QUEUE_DEFAULT].tail);
+         if (head == tail) /* Queue empty. */
+             break;
+ 

@@ -184,6 +184,9 @@ renders its 3D menu with textures. This needed:
   about 60.
 - WineD3D: a swapchain whose window cannot get a Vulkan surface no longer fails (`0014`). On Android DXGI's hidden
   device window has no surface of its own, so every Direct3D 10/11 device failed with E_OUTOFMEMORY (Factorio).
+- WineD3D: the command stream queue is read with acquire semantics (`0015`). A plain volatile read orders nothing on
+  ARM64, where 64-bit games run WineD3D natively: the render thread could read a half-written command and stop
+  drawing (Factorio froze after a few seconds).
 
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games can be slow:
 the x86 code runs through FEX. In Mafia, now and then a stretched triangle may cross the screen (being investigated).
