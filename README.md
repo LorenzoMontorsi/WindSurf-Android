@@ -71,8 +71,12 @@ game starts: the first start unpacks it into the app (a few minutes for a large 
 
 Each game gets its own package (`windsurf.game.<name>`), so several games and WindSurf itself can be installed side
 by side. The APKs are signed with a key made on first use and kept in `%APPDATA%\WindSurf`: an APK made later for the
-same game installs as an update and keeps the saves. Android cannot install APKs over 4 GiB, so the game, compressed,
-must stay under about 3.8 GiB. The phone needs room for the APK and for the unpacked game.
+same game installs as an update and keeps the saves. The phone needs room for the APK and for the unpacked game.
+
+Android cannot install APKs over 4 GiB. When the compressed game does not fit, `windsurf-pack` writes it to a separate
+`<name>.obb` file next to the APK: copy both to the phone's Download folder (or the `.obb` to
+`Android/obb/<package>/`). On its first start the app unpacks the game from the `.obb` and then offers to delete it.
+`--separate-data` does this for smaller games too.
 
 The same works from the command line:
 

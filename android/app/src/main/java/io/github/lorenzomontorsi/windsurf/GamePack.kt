@@ -3,6 +3,8 @@ package io.github.lorenzomontorsi.windsurf
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -15,6 +17,10 @@ import java.io.IOException
  *   assets/game/game.tar.zst   the game folder (stored uncompressed in the APK)
  *   assets/game/registry.reg   optional: the game's registry keys from the PC, imported
  *                              with regedit before the first start
+ *
+ * A game too big for an APK (4 GiB at most) has its archive in a separate file instead,
+ * named in game.json ("data_file", "data_size"), that the user copies to the phone's
+ * Download folder or to Android/obb/<package>/.
  *
  * The game is unpacked once into files/games/<id> and started straight away.
  * Files the game writes there (saves, settings) survive updates of the APK:
@@ -32,6 +38,9 @@ class GamePack(private val context: Context) {
         val settings: JSONObject?,
         /** Set when the pack carries registry settings: changes with them. */
         val registry: String,
+        /** The game's archive when it is a separate file, not in the APK. */
+        val dataFile: String?,
+        val dataSize: Long,
     )
 
     val info: Info? by lazy {
@@ -45,6 +54,8 @@ class GamePack(private val context: Context) {
                 version = json.optString("version", ""),
                 settings = json.optJSONObject("settings"),
                 registry = json.optString("registry", ""),
+                dataFile = json.optString("data_file", "").substringAfterLast('/').ifEmpty { null },
+                dataSize = json.optLong("data_size", -1),
             )
         } catch (_: IOException) {
             null
@@ -65,23 +76,70 @@ class GamePack(private val context: Context) {
 
     val isUnpacked get() = info?.let { marker.isFile && marker.readText() == it.version && exeFile.isFile } ?: false
 
+    val needsDataFile get() = info?.dataFile != null
+
+    /** A data file copied by the user to Download or elsewhere, that may be deleted now. */
+    var leftoverData: File? = null
+        private set
+
+    fun forgetLeftover() {
+        leftoverData = null
+    }
+
+    /** The separate data file, wherever the user put it; null when it is not there (yet). */
+    fun findData(): File? {
+        val info = info ?: return null
+        val name = info.dataFile ?: return null
+        val storage = Environment.getExternalStorageDirectory()
+        val dirs = context.obbDirs.filterNotNull() +
+            listOf(File(storage, Environment.DIRECTORY_DOWNLOADS), storage)
+        for (d in dirs) {
+            val f = File(d, name)
+            if (f.isFile && f.length() == info.dataSize) return f
+        }
+        // renamed on the way (a browser adds " (1)"): any .obb of the right size
+        for (d in dirs) {
+            d.listFiles { f -> f.isFile && f.name.endsWith(".obb", true) && f.length() == info.dataSize }
+                ?.firstOrNull()?.let { return it }
+        }
+        return null
+    }
+
     /** Unpacks the game. Returns null or an error message. */
     fun unpack(progress: RuntimeManager.Progress): String? {
         val info = info ?: return null
-        val afd = try {
-            context.assets.openFd("$ASSET_DIR/$ARCHIVE")
-        } catch (e: IOException) {
-            return e.toString()
+        val fd: Int
+        val offset: Long
+        val total: Long
+        var data: File? = null
+        if (info.dataFile != null) {
+            data = findData() ?: return context.getString(R.string.err_game_data, info.dataFile)
+            try {
+                fd = ParcelFileDescriptor.open(data, ParcelFileDescriptor.MODE_READ_ONLY).detachFd()
+            } catch (e: IOException) {
+                return e.toString()
+            }
+            offset = 0
+            total = data.length()
+        } else {
+            val afd = try {
+                context.assets.openFd("$ASSET_DIR/$ARCHIVE")
+            } catch (e: IOException) {
+                return e.toString()
+            }
+            total = afd.length
+            fd = afd.parcelFileDescriptor.dup().detachFd()
+            offset = afd.startOffset
+            afd.close()
         }
-        val total = afd.length
-        val fd = afd.parcelFileDescriptor.dup().detachFd()
-        val offset = afd.startOffset
-        afd.close()
         dir.mkdirs()
         val err = NativeBridge.extractRuntime(fd, offset, total, dir.path) { done ->
             progress.update(R.string.stage_game, if (total > 0) (done.toFloat() / total).coerceAtMost(1f) else -1f)
         }
-        if (err == null) marker.writeText(info.version)
+        if (err == null) {
+            marker.writeText(info.version)
+            leftoverData = data
+        }
         return err
     }
 

@@ -50,6 +50,8 @@ pub struct Options {
     pub settings: Settings,
     /// Registry keys of this PC to carry over (see registry.rs).
     pub registry: Vec<String>,
+    /// Put the game in its own file even when it would fit in the APK.
+    pub separate_data: bool,
 }
 
 pub struct Done {
@@ -57,6 +59,8 @@ pub struct Done {
     pub size: u64,
     pub package: String,
     pub certificate_sha256: String,
+    /// The game's data, when it does not fit in the APK: copied to the phone next to it.
+    pub data_file: Option<PathBuf>,
 }
 
 /// A package name from the game's title: windsurf.game.<letters and digits>.
@@ -153,7 +157,7 @@ impl<R: Read> Read for Progress<'_, R> {
 }
 
 /// Packs `folder` into a zstd-compressed tar at `dest`. Returns (crc32, size).
-fn make_payload(folder: &Path, dest: &Path, skip: &Path, report: &mut dyn FnMut(Stage, f32)) -> Result<(u32, u64)> {
+fn make_payload(folder: &Path, dest: &Path, skip: &[&Path], report: &mut dyn FnMut(Stage, f32)) -> Result<(u32, u64)> {
     let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(folder)
         .sort_by_file_name()
         .into_iter()
@@ -170,7 +174,7 @@ fn make_payload(folder: &Path, dest: &Path, skip: &Path, report: &mut dyn FnMut(
     let mut done = 0u64;
     for e in &entries {
         let rel = e.path().strip_prefix(folder)?;
-        if rel.as_os_str().is_empty() || e.path() == skip {
+        if rel.as_os_str().is_empty() || skip.contains(&e.path()) {
             continue;
         }
         let name = rel.to_string_lossy().replace('\\', "/");
@@ -224,12 +228,11 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
     let entries = zip::read_entries(&mut tf)?;
     let find = |name: &str| entries.iter().find(|e| e.name == name);
     let mut supported = false;
+    let mut supports_data_file = false;
     for e in entries.iter().filter(|e| e.name.starts_with("classes") && e.name.ends_with(".dex")) {
         let dex = zip::read_entry(&mut tf, e)?;
-        if dex.windows(8).any(|w| w == b"GamePack") {
-            supported = true;
-            break;
-        }
+        supported |= dex.windows(8).any(|w| w == b"GamePack");
+        supports_data_file |= dex.windows(9).any(|w| w == b"data_file");
     }
     if !supported {
         if opts.template.is_none() {
@@ -267,10 +270,19 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
     fs::create_dir_all(out_dir)?;
     let payload = out_dir.join(format!(".{}.payload.tmp", opts.package));
     let tmp_apk = out_dir.join(format!(".{}.apk.tmp", opts.package));
+    let stem = opts.out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| opts.package.clone());
+    let data_name = format!("{stem}.obb");
+    let data_path = out_dir.join(&data_name);
     let result = (|| -> Result<Done> {
-        let (crc, size) = make_payload(&opts.folder, &payload, &opts.out, &mut |s, f| report(s, f, ""))?;
-        if fs::metadata(&template)?.len() + size > u32::MAX as u64 - (64 << 20) {
-            bail!("the game is too big: an APK cannot exceed 4 GiB");
+        let (crc, size) = make_payload(&opts.folder, &payload, &[&opts.out, &data_path, &tmp_apk, &payload], &mut |s, f| report(s, f, ""))?;
+        // Android reads no zip64: an APK stays under 4 GiB, else the game goes in its own file
+        let separate = opts.separate_data || fs::metadata(&template)?.len() + size > u32::MAX as u64 - (64 << 20);
+        if separate && !supports_data_file {
+            bail!(
+                "the game does not fit in an APK (4 GiB at most), and {} cannot read it from a separate file: \
+                 WindSurf 0.4.1 or later is needed",
+                template.display()
+            );
         }
         let reg = if opts.registry.is_empty() { None } else { Some(registry::export(&opts.registry, &opts.folder)?) };
         let mut game_json = serde_json::json!({
@@ -286,6 +298,10 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
                 "show_overlay": opts.settings.show_overlay,
             },
         });
+        if separate {
+            game_json["data_file"] = data_name.clone().into();
+            game_json["data_size"] = size.into();
+        }
         if let Some(reg) = &reg {
             game_json["registry"] = format!("{:08x}", crc32fast::hash(reg)).into();
         }
@@ -310,10 +326,20 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
             w.add_bytes("assets/game/registry.reg", reg, true)?;
         }
         w.add_bytes("assets/game/game.json", serde_json::to_string_pretty(&game_json)?.as_bytes(), true)?;
-        let mut pf = File::open(&payload)?;
-        w.add_raw("assets/game/game.tar.zst", zip::STORED, crc, size, size, &mut pf, 4)?;
-        drop(pf);
-        let _ = fs::remove_file(&payload);
+        if separate {
+            if data_path.exists() {
+                fs::remove_file(&data_path)?;
+            }
+            fs::rename(&payload, &data_path)?;
+        } else {
+            let mut pf = File::open(&payload)?;
+            w.add_raw("assets/game/game.tar.zst", zip::STORED, crc, size, size, &mut pf, 4)?;
+            drop(pf);
+            let _ = fs::remove_file(&payload);
+            if data_path.exists() {
+                let _ = fs::remove_file(&data_path); // from an earlier, bigger version of the game
+            }
+        }
 
         // 5. signature
         let key = sign::Key::load_or_create(&sign::key_dir())?;
@@ -328,6 +354,7 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
             out: opts.out.clone(),
             package: opts.package.clone(),
             certificate_sha256: key.certificate_sha256(),
+            data_file: separate.then(|| data_path.clone()),
         })
     })();
     let _ = fs::remove_file(&payload);

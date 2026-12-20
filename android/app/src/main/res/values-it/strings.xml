@@ -70,4 +70,14 @@
         <item>Vulkan</item>
         <item>Nessuno (solo 2D/GDI)</item>
     </string-array>
+    <string name="game_data_title">Servono i dati del gioco</string>
+    <string name="game_data_message">Questo gioco è troppo grande per un solo APK, quindi i suoi dati sono in un file a parte: %1$s (%2$s).\n\nCopia quel file dal PC nella cartella Download del telefono (oppure in Android/obb/%3$s/), poi tocca Riprova.</string>
+    <string name="game_data_access">WindSurf deve anche poter accedere ai file, per leggerlo da Download.</string>
+    <string name="retry">Riprova</string>
+    <string name="allow_access">Consenti accesso</string>
+    <string name="err_game_data">File dei dati del gioco %1$s non trovato.</string>
+    <string name="game_data_done_title">Gioco estratto</string>
+    <string name="game_data_done_message">%1$s non serve più. Vuoi cancellarlo per liberare %2$s?</string>
+    <string name="delete">Cancella</string>
+    <string name="keep">Tieni</string>
 </resources>

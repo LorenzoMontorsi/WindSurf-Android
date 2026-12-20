@@ -30,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private var busy = false
+    /** Back from the storage access settings: look for the game data again. */
+    private var retryOnResume = false
     /** File received from another app, run as soon as the runtime is ready. */
     private var pending: Uri? = null
 
@@ -75,6 +77,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        if (retryOnResume) {
+            retryOnResume = false
+            launchGame()
+        }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -171,8 +177,16 @@ class MainActivity : AppCompatActivity() {
     private fun launchGame() {
         if (!rt.isInstalled || busy) return
         if (!pack.isUnpacked) {
+            if (pack.needsDataFile && pack.findData() == null) {
+                askForData()
+                return
+            }
             // install() comes back here when it is done
             install { p -> pack.unpack(p) }
+            return
+        }
+        pack.leftoverData?.let { data ->
+            offerToDelete(data)
             return
         }
         try {
@@ -187,6 +201,40 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Launcher.LaunchException) {
             AlertDialog.Builder(this).setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
         }
+    }
+
+    /** A game too big for its APK: its data file must be copied to the phone first. */
+    private fun askForData() {
+        val info = pack.info ?: return
+        val size = android.text.format.Formatter.formatFileSize(this, info.dataSize)
+        var msg = getString(R.string.game_data_message, info.dataFile, size, packageName)
+        val access = hasStorageAccess()
+        if (!access) msg += "\n\n" + getString(R.string.game_data_access)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.game_data_title)
+            .setMessage(msg)
+            .setPositiveButton(if (access) R.string.retry else R.string.allow_access) { _, _ ->
+                if (access) launchGame() else {
+                    retryOnResume = true
+                    requestStorage()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setCancelable(false)
+            .show()
+    }
+
+    /** The game is unpacked: its data file, in Download, only takes room now. */
+    private fun offerToDelete(data: File) {
+        val size = android.text.format.Formatter.formatFileSize(this, data.length())
+        val go = { pack.forgetLeftover(); launchGame() }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.game_data_done_title)
+            .setMessage(getString(R.string.game_data_done_message, data.name, size))
+            .setPositiveButton(R.string.delete) { _, _ -> data.delete(); go() }
+            .setNegativeButton(R.string.keep) { _, _ -> go() }
+            .setCancelable(false)
+            .show()
     }
 
     private fun runCommand(program: String) {

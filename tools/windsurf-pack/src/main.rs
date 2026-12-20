@@ -36,6 +36,7 @@ fn cli(args: Vec<String>) -> i32 {
     let mut prog_args = String::new();
     let mut reg_keys: Vec<String> = Vec::new();
     let mut reg_auto = true;
+    let mut separate_data = false;
     let mut settings = Settings { renderer: "vulkan".into(), dxvk: false, input_mode: "keyboard".into(), show_overlay: true };
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -61,11 +62,12 @@ fn cli(args: Vec<String>) -> i32 {
             "--no-pad" => settings.show_overlay = false,
             "--reg" => reg_keys.push(val()),
             "--no-reg" => reg_auto = false,
+            "--separate-data" => separate_data = true,
             _ => {
                 eprintln!(
                     "usage: windsurf-pack --folder DIR [--exe PATH] [--title NAME] [--package NAME] [--out FILE.apk]\n\
                      \x20      [--template WindSurf.apk] [--args ARGS] [--icon exe|none|FILE] [--renderer vulkan|opengl|gdi]\n\
-                     \x20      [--dxvk] [--xinput] [--no-pad] [--reg KEY]... [--no-reg]\n\
+                     \x20      [--dxvk] [--xinput] [--no-pad] [--reg KEY]... [--no-reg] [--separate-data]\n\
                      \x20      Without --reg, the game's registry keys are looked for on this PC; --no-reg skips them."
                 );
                 return 2;
@@ -92,7 +94,7 @@ fn cli(args: Vec<String>) -> i32 {
     for k in &reg_keys {
         eprintln!("registry: {k}");
     }
-    let opts = Options { folder, exe, args: prog_args, title, package, icon, template, out, settings, registry: reg_keys };
+    let opts = Options { folder, exe, args: prog_args, title, package, icon, template, out, settings, registry: reg_keys, separate_data };
     let mut last = (Stage::Template, -2i32);
     let r = pack::run(&opts, &mut |stage, f, _| {
         let pct = (f * 100.0) as i32;
@@ -104,6 +106,13 @@ fn cli(args: Vec<String>) -> i32 {
     match r {
         Ok(d) => {
             println!("{} ({} MiB, package {}, certificate SHA-256 {})", d.out.display(), d.size >> 20, d.package, d.certificate_sha256);
+            if let Some(data) = &d.data_file {
+                println!(
+                    "{}: the game does not fit in an APK (4 GiB at most), so its data is in this file.\n\
+                     Copy it to the phone's Download folder too.",
+                    data.display()
+                );
+            }
             0
         }
         Err(e) => {

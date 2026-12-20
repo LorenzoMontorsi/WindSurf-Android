@@ -54,6 +54,7 @@ pub struct Text {
     stage_sign: &'static str,
     done: &'static str,
     done_hint: &'static str,
+    done_hint_split: &'static str,
     open_folder: &'static str,
     another: &'static str,
     failed: &'static str,
@@ -107,6 +108,7 @@ const EN: Text = Text {
     stage_sign: "Sign",
     done: "The APK is ready",
     done_hint: "Copy it to the phone and open it to install. On its first start the app unpacks the game: that takes a few minutes, then it starts by itself.",
+    done_hint_split: "The game does not fit in one APK (4 GiB at most), so its data is in the .obb file next to it. Copy both to the phone's Download folder, then install the APK and open it: on its first start it unpacks the game from the .obb (a few minutes) and offers to delete it.",
     open_folder: "Show in folder",
     another: "Pack another game",
     failed: "Something went wrong",
@@ -160,6 +162,7 @@ const IT: Text = Text {
     stage_sign: "Firma",
     done: "L'APK è pronto",
     done_hint: "Copialo sul telefono e aprilo per installarlo. Al primo avvio l'app estrae il gioco: ci vuole qualche minuto, poi parte da sola.",
+    done_hint_split: "Il gioco non sta in un solo APK (massimo 4 GiB), quindi i suoi dati sono nel file .obb accanto. Copia entrambi nella cartella Download del telefono, poi installa l'APK e aprilo: al primo avvio estrae il gioco dall'.obb (qualche minuto) e propone di cancellarlo.",
     open_folder: "Mostra nella cartella",
     another: "Crea un altro gioco",
     failed: "Qualcosa è andato storto",
@@ -556,6 +559,7 @@ impl App {
                 show_overlay: self.show_pad,
             },
             registry: self.reg_keys.iter().filter(|k| k.1).map(|k| k.0.clone()).collect(),
+            separate_data: false,
         };
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
@@ -883,8 +887,19 @@ impl App {
                             ui.add(egui::Label::new(RichText::new(d.out.display().to_string()).color(MUTED).size(12.0f32)).truncate());
                         });
                     });
+                    if let Some(data) = &d.data_file {
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(70.0);
+                            let name = data.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let size = std::fs::metadata(data).map(|m| m.len()).unwrap_or(0);
+                            ui.label(RichText::new(format!("+ {name}")).size(15.0f32).strong().color(TEXT));
+                            ui.label(RichText::new(size_text(size)).color(MUTED).size(13.0f32));
+                        });
+                    }
                     ui.add_space(8.0);
-                    ui.label(RichText::new(t.done_hint).color(MUTED).size(13.5f32));
+                    let hint = if d.data_file.is_some() { t.done_hint_split } else { t.done_hint };
+                    ui.label(RichText::new(hint).color(if d.data_file.is_some() { TEXT } else { MUTED }).size(13.5f32));
                 });
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
