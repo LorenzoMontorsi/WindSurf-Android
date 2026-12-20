@@ -20,6 +20,7 @@
     <string name="stage_downloading">Downloading the runtime…</string>
     <string name="stage_removing">Removing the old runtime…</string>
     <string name="stage_extracting">Installing the runtime…</string>
+    <string name="stage_game">Unpacking the game…</string>
 
     <string name="err_install_title">Installation failed</string>
     <string name="err_no_bundled_runtime">This APK does not contain the runtime. Download it or install it from a file.</string>

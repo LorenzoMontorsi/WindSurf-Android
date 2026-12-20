@@ -132,7 +132,7 @@ class Launcher(private val context: Context) {
     // ------------------------------------------------------------ launching
 
     /** Intent that runs the opened file: a program, or an installer package. */
-    fun intentFor(target: Target, args: String = ""): Intent {
+    fun intentFor(target: Target, args: String = "", before: List<String> = emptyList()): Intent {
         val win = toWindowsPath(target.unixPath)
         val step = when (target.kind) {
             NativeBridge.FileKind.MSI -> "msi\t$win"
@@ -142,7 +142,7 @@ class Launcher(private val context: Context) {
             }
             else -> "run\t$win\t$args\t${win.substringBeforeLast('\\')}"
         }
-        return intentWithPlan(step)
+        return intentWithPlan((before + step).joinToString("\n"))
     }
 
     /** Intent that runs a program of the prefix, such as winecfg. */
@@ -212,6 +212,9 @@ class Launcher(private val context: Context) {
 
     companion object {
         val XINPUT_NAMES = listOf("xinput1_1", "xinput1_2", "xinput1_3", "xinput1_4", "xinput9_1_0")
+
+        /** Quotes a path for a command line when it has spaces. */
+        fun quoteArg(s: String) = if (s.contains(' ') || s.contains('\t')) "\"$s\"" else s
 
         fun isWindowsFileName(name: String?) =
             name != null && (name.endsWith(".exe", true) || name.endsWith(".msi", true))

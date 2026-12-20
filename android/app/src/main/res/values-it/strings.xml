@@ -19,6 +19,7 @@
     <string name="stage_downloading">Download del runtime…</string>
     <string name="stage_removing">Rimozione del runtime precedente…</string>
     <string name="stage_extracting">Installazione del runtime…</string>
+    <string name="stage_game">Estrazione del gioco…</string>
 
     <string name="err_install_title">Installazione non riuscita</string>
     <string name="err_no_bundled_runtime">Questo APK non contiene il runtime. Scaricalo o installalo da un file.</string>

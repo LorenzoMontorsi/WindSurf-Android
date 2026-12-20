@@ -20,10 +20,13 @@ import kotlin.concurrent.thread
 
 /**
  * Home screen and the target of "Open with WindSurf" for .exe and .msi files.
+ *
+ * In an APK made by windsurf-pack it only prepares and starts the packed game ([GamePack]).
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var rt: RuntimeManager
     private lateinit var launcher: Launcher
+    private lateinit var pack: GamePack
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private var busy = false
@@ -35,6 +38,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         rt = RuntimeManager(this)
         launcher = Launcher(this)
+        pack = GamePack(this)
         status = findViewById(R.id.status)
         progress = findViewById(R.id.progress)
 
@@ -52,13 +56,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_storage).setOnClickListener { requestStorage() }
         findViewById<Button>(R.id.btn_reset).setOnClickListener { confirmResetPrefix() }
 
-        handleIntent(intent)
+        if (pack.isPresent) {
+            pack.applyOnce(Prefs(this))
+            pack.info?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
+            findViewById<View>(R.id.btn_open).visibility = View.GONE
+        } else {
+            handleIntent(intent)
+        }
         ensureRuntime()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+        if (!pack.isPresent) handleIntent(intent)
         if (!busy) launchPending()
     }
 
@@ -133,6 +143,10 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- launching
 
     private fun launchPending() {
+        if (pack.isPresent) {
+            launchGame()
+            return
+        }
         val uri = pending ?: return
         if (!rt.isInstalled) return
         pending = null
@@ -150,6 +164,28 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton(android.R.string.ok, null).show()
                 }
             }
+        }
+    }
+
+    /** Unpacks the packed game if needed, then starts it. */
+    private fun launchGame() {
+        if (!rt.isInstalled || busy) return
+        if (!pack.isUnpacked) {
+            // install() comes back here when it is done
+            install { p -> pack.unpack(p) }
+            return
+        }
+        try {
+            val target = Launcher.Target(pack.exeFile.path, NativeBridge.FileKind.PE_OTHER, false)
+            // the game's registry settings, brought from the PC: imported once per pack
+            val before = pack.pendingRegistry(launcher.toWindowsPath(pack.gameDir.path))?.let { reg ->
+                listOf("run\tC:\\windows\\regedit.exe\t/S ${Launcher.quoteArg(launcher.toWindowsPath(reg.path))}\tC:\\windows")
+            } ?: emptyList()
+            startActivity(launcher.intentFor(target, pack.info?.args ?: "", before))
+            if (before.isNotEmpty()) pack.registryImported()
+            finish()
+        } catch (e: Launcher.LaunchException) {
+            AlertDialog.Builder(this).setMessage(e.message).setPositiveButton(android.R.string.ok, null).show()
         }
     }
 

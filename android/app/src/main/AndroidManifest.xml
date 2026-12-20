@@ -33,8 +33,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
-            <!-- "Open with WindSurf" for Windows programs and installers -->
+        <!-- "Open with WindSurf" for Windows programs and installers. An alias, so that an
+             APK made by windsurf-pack (one game) can turn it off. -->
+        <activity-alias
+            android:name=".OpenWith"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
             <intent-filter android:label="@string/open_with">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -72,7 +78,7 @@
                 <data android:mimeType="application/x-msi" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <activity
             android:name=".SettingsActivity"

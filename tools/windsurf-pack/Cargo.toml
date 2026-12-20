@@ -1,0 +1,36 @@
+[package]
+name = "windsurf-pack"
+version = "0.1.0"
+edition = "2021"
+license = "LGPL-2.1-or-later"
+description = "Turns a Windows game folder into an Android APK that runs it with WindSurf"
+
+# standalone: not part of native/ (that workspace is built for Android)
+[workspace]
+
+[dependencies]
+anyhow = "1"
+crc32fast = "1"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow"] }
+flate2 = "1"
+ico = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+pelite = "0.10"
+rcgen = "0.13"
+rfd = "0.15"
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+ureq = "2"
+walkdir = "2"
+zstd = { version = "0.13", features = ["zstdmt"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Console", "Win32_Globalization"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

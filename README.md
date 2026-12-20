@@ -59,6 +59,29 @@ Requirements: Android 9 or later, ARM64 (`arm64-v8a`). For Vulkan and DXVK, a GP
 
 On Android 11 and later, allow **All files access** when asked: games read the files next to their `.exe`.
 
+### One APK per game: `windsurf-pack`
+
+`windsurf-pack.exe` (Windows) turns a game folder into its own APK. Install it on the phone, tap its icon, and the
+game starts: the first start unpacks it into the app (a few minutes for a large game), later starts go straight in.
+
+1. Drop the game folder (or its `.exe`) on the window, or on `windsurf-pack.exe` itself, or click to choose it. The
+   tool suggests the program to run (you can change it), the name and the icon (click it to pick another).
+2. Choose the renderer and the controller; package name, arguments and the base APK are under **Advanced**.
+3. **Create APK** downloads WindSurf's latest release once, packs the game and signs the APK, showing each step.
+
+Each game gets its own package (`windsurf.game.<name>`), so several games and WindSurf itself can be installed side
+by side. The APKs are signed with a key made on first use and kept in `%APPDATA%\WindSurf`: an APK made later for the
+same game installs as an update and keeps the saves. Android cannot install APKs over 4 GiB, so the game, compressed,
+must stay under about 3.8 GiB. The phone needs room for the APK and for the unpacked game.
+
+The same works from the command line:
+
+```
+windsurf-pack --folder "D:\Games\Mafia" --exe Game.exe --title Mafia --out Mafia.apk
+```
+
+Pack only games you legally own, for your own devices. Do not share the APKs: they contain the game.
+
 ### Why `targetSdkVersion` 28
 
 Wine runs its loader and `wineserver` as programs from the app's private directory. Android forbids that for apps that target API 29 or later. WindSurf targets API 28, like Termux and Winlator. Because of this it cannot be published on Google Play, and Android may show a warning when you install it.
@@ -92,6 +115,13 @@ cd native
 cargo test --workspace
 cargo build --release -p windsurf-xinput --target x86_64-pc-windows-msvc   # or *-gnullvm with llvm-mingw
 cargo build --release -p windsurf-launch --target aarch64-pc-windows-msvc
+```
+
+### windsurf-pack (Windows)
+
+```
+cd tools/windsurf-pack
+cargo build --release
 ```
 
 ### CI
@@ -168,6 +198,7 @@ What still needs real devices:
 | `native/` | Rust workspace: `pad-proto`, `windsurf-core`, `windsurf-xinput`, `windsurf-launch` |
 | `runtime/` | `build-runtime.sh` and the Wine patches |
 | `scripts/build-apk.sh` | Standalone APK |
+| `tools/windsurf-pack/` | Windows tool that packs a game folder into its own APK |
 
 ## License
 
