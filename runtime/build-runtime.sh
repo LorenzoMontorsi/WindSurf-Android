@@ -22,7 +22,9 @@ NDK_VERSION=r28c
 NDK_API=28
 LLVM_MINGW=20261202
 FEX_TAG=FEX-2612.1
-DXVK_VERSION=3.2.1
+# DXVK 3.x requires VK_KHR_load_store_op_none and 2.7 VK_KHR_maintenance5, which
+# Adreno drivers (e.g. 0.762 on the Snapdragon 8s Gen 3) lack: no adapter is found.
+DXVK_VERSION=2.6.2
 FREETYPE_VERSION=2.13.3
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"

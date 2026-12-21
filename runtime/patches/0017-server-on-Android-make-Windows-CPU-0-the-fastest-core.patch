@@ -1,0 +1,53 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] server: on Android, make Windows CPU 0 the fastest core.
+
+Android numbers its cores from the slowest (little) to the fastest (prime).
+Games that pin a thread pin it to CPU 0: GTA IV keeps its main thread there,
+so it ran on a 2.0 GHz little core while the 3.0 GHz prime core idled
+(7 fps; 19 fps once on the prime core, Snapdragon 8s Gen 3). Map Windows CPU i
+to host CPU n-1-i, so that low Windows CPU numbers are the big cores.
+---
+diff --git a/server/thread.c b/server/thread.c
+index 986cf5d..060f66e 100644
+--- a/server/thread.c
++++ b/server/thread.c
+@@ -737,6 +737,21 @@ struct thread *get_thread_from_pid( int pid )
+     return NULL;
+ }
+ 
++#ifdef __ANDROID__
++/* Android numbers its cores from the slowest (little) to the fastest (prime).
++ * Windows programs that pin a thread pin it to CPU 0 (GTA IV pins its main
++ * thread there), which would put it on the slowest core: reverse the order,
++ * so that Windows CPU 0 is the fastest core. */
++static int host_cpu( int i )
++{
++    static int count;
++    if (!count && (count = sysconf( _SC_NPROCESSORS_CONF )) <= 0) count = 1;
++    return i < count ? count - 1 - i : i;
++}
++#else
++static int host_cpu( int i ) { return i; }
++#endif
++
+ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+ {
+     int ret = 0;
+@@ -749,7 +764,7 @@ int set_thread_affinity( struct thread *thread, affinity_t affinity )
+ 
+         CPU_ZERO( &set );
+         for (i = 0, mask = 1; mask; i++, mask <<= 1)
+-            if (affinity & mask) CPU_SET( i, &set );
++            if (affinity & mask) CPU_SET( host_cpu( i ), &set );
+ 
+         ret = sched_setaffinity( thread->unix_tid, sizeof(set), &set );
+     }
+@@ -769,7 +784,7 @@ affinity_t get_thread_affinity( struct thread *thread )
+ 
+         if (!sched_getaffinity( thread->unix_tid, sizeof(set), &set ))
+             for (i = 0; i < 8 * sizeof(mask); i++)
+-                if (CPU_ISSET( i, &set )) mask |= (affinity_t)1 << i;
++                if (CPU_ISSET( host_cpu( i ), &set )) mask |= (affinity_t)1 << i;
+     }
+ #endif
+     if (!mask) mask = ~(affinity_t)0;

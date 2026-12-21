@@ -1,0 +1,38 @@
+From: WindSurf <windsurf@localhost>
+Subject: [PATCH] wined3d: support INTZ depth textures in the Vulkan renderer.
+
+The Vulkan format table had no WINED3DFMT_INTZ, so the format got no caps:
+d3d9 games that keep their depth buffer in an INTZ texture could not create
+it (GTA IV: "TEXP70 Unable to create depth render target"). INTZ is a
+24-bit depth / 8-bit stencil format, like VK_FORMAT_D24_UNORM_S8_UINT
+(mapped to D32_SFLOAT_S8_UINT where that is missing).
+
+A sampled view of a depth/stencil image must name one aspect; shaders
+sampling an INTZ texture read depth.
+---
+diff --git a/dlls/wined3d/utils.c b/dlls/wined3d/utils.c
+index 749b959..c2a4b76 100644
+--- a/dlls/wined3d/utils.c
++++ b/dlls/wined3d/utils.c
+@@ -4171,6 +4171,7 @@ static void init_vulkan_format_info(struct wined3d_adapter *adapter, struct wine
+         {WINED3DFMT_R32_FLOAT_X8X24_TYPELESS,   VK_FORMAT_D32_SFLOAT_S8_UINT,      },
+         {WINED3DFMT_X32_TYPELESS_G8X24_UINT,    VK_FORMAT_D32_SFLOAT_S8_UINT,      },
+         {WINED3DFMT_D24_UNORM_S8_UINT,          VK_FORMAT_D24_UNORM_S8_UINT,       },
++        {WINED3DFMT_INTZ,                       VK_FORMAT_D24_UNORM_S8_UINT,       },
+         {WINED3DFMT_X8D24_UNORM,                VK_FORMAT_X8_D24_UNORM_PACK32,     },
+         {WINED3DFMT_NV12_PLANAR,                VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,},
+     };
+diff --git a/dlls/wined3d/view.c b/dlls/wined3d/view.c
+index 515ad7d..c41a01f 100644
+--- a/dlls/wined3d/view.c
++++ b/dlls/wined3d/view.c
+@@ -871,6 +871,9 @@ static VkImageView wined3d_view_vk_create_vk_image_view(struct wined3d_context_v
+     else
+     {
+         create_info.subresourceRange.aspectMask = vk_aspect_mask_from_format(&format_vk->f);
++        /* A sampled view takes one aspect: d3d9 depth textures (INTZ) read depth. */
++        if (!rtv && (create_info.subresourceRange.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT))
++            create_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+     }
+     create_info.subresourceRange.baseMipLevel = desc->u.texture.level_idx;
+     create_info.subresourceRange.levelCount = desc->u.texture.level_count;
