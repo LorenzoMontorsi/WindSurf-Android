@@ -1,0 +1,41 @@
+Subject: [PATCH] wineandroid.drv: Use RGBA buffers for window surfaces.
+
+WindSurf (Mali build). The window surfaces asked for BGRA_8888 buffers. Qualcomm's gralloc
+shows them, but on MediaTek/Mali phones (Poco X6 Pro) every GDI window stayed black: the
+launcher of No One Lives Forever, Mafia's setup, even the taskbar. RGBA_8888 works on every
+gralloc; red and blue are swapped while the DIB is copied into the buffer.
+---
+--- a/dlls/wineandroid.drv/device.c
++++ b/dlls/wineandroid.drv/device.c
+@@ -422,7 +422,8 @@
+     data->hwnd = hwnd;
+     data->opengl = opengl;
+     if (!opengl) data->api = NATIVE_WINDOW_API_CPU;
+-    data->buffer_format = PF_BGRA_8888;
++    /* BGRA buffers show up black on Mali/MediaTek gralloc; RGBA works everywhere */
++    data->buffer_format = PF_RGBA_8888;
+     data_map[idx] = data;
+     for (i = 0; i < NB_CACHED_BUFFERS; i++) data->buffer_lru[i] = -1;
+     return data;
+--- a/dlls/wineandroid.drv/window.c
++++ b/dlls/wineandroid.drv/window.c
+@@ -631,6 +631,8 @@
+         DWORD *src, *dst;
+         int x, y, width;
+         RECT locked;
++        /* the DIB is BGRA; RGBA buffers need red and blue swapped */
++        BOOL swap_rb = buffer.format == PF_RGBA_8888 || buffer.format == PF_RGBX_8888;
+ 
+         locked.left   = rc.left;
+         locked.top    = rc.top;
+@@ -665,6 +667,10 @@
+                 apply_line_region( dst, width, locked.left, y, rgn_rect, end );
+             }
+ 
++            if (swap_rb)
++                for (x = 0; x < width; x++)
++                    dst[x] = (dst[x] & 0xff00ff00) | ((dst[x] >> 16) & 0xff) | ((dst[x] & 0xff) << 16);
++
+             src += color_info->bmiHeader.biWidth;
+             dst += buffer.stride;
+         }

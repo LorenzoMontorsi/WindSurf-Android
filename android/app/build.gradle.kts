@@ -6,9 +6,10 @@ plugins {
 
 // The runtime archive goes in src/main/assets/runtime/ (see runtime/build-runtime.sh and
 // scripts/build-apk.sh). Without it the app downloads the runtime on first start.
-val runtimeUrl = providers.gradleProperty("windsurf.runtimeUrl").orElse(
-    "https://github.com/LorenzoMontorsi/WindSurf-Android/releases/latest/download/windsurf-runtime-arm64.tar.zst",
-)
+val appVersion = "0.5.0"
+fun runtimeUrl(gpu: String): String = providers.gradleProperty("windsurf.runtimeUrl").orElse(
+    "https://github.com/LorenzoMontorsi/WindSurf-Android/releases/download/v$appVersion-$gpu/windsurf-runtime-arm64-$gpu.tar.zst",
+).get()
 
 android {
     namespace = "io.github.lorenzomontorsi.windsurf"
@@ -22,10 +23,23 @@ android {
         // Android forbids for apps targeting API 29+. Same choice as Termux and Winlator.
         @Suppress("ExpiredTargetSdkVersion")
         targetSdk = 28
-        versionCode = 8
-        versionName = "0.4.1"
+        versionCode = 9
+        versionName = appVersion
         ndk { abiFilters += "arm64-v8a" }
-        buildConfigField("String", "RUNTIME_URL", "\"${runtimeUrl.get()}\"")
+    }
+
+    // One build per GPU family: the runtimes differ (Wine patches, DXVK version).
+    // Both use the same package, so they replace each other.
+    flavorDimensions += "gpu"
+    productFlavors {
+        for (gpu in listOf("adreno", "mali")) {
+            create(gpu) {
+                dimension = "gpu"
+                versionNameSuffix = "-$gpu"
+                buildConfigField("String", "GPU", "\"$gpu\"")
+                buildConfigField("String", "RUNTIME_URL", "\"${runtimeUrl(gpu)}\"")
+            }
+        }
     }
 
     buildFeatures { buildConfig = true }

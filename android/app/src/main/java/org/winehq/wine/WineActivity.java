@@ -590,8 +590,9 @@ public class WineActivity extends Activity
         {
             if (client_group == null) create_window_groups();
             Log.i( LOGTAG, String.format( "creating client view %08x %s", hwnd, client_rect ));
-            client_group.create_view( true ).layout( 0, 0, client_rect.right - client_rect.left,
-                                                     client_rect.bottom - client_rect.top );
+            WineView view = client_group.create_view( true );
+            view.layout( 0, 0, client_rect.right - client_rect.left, client_rect.bottom - client_rect.top );
+            view.prepare_client_surface( client_rect.right - client_rect.left, client_rect.bottom - client_rect.top );
         }
 
         protected void add_view_to_parent()
@@ -823,6 +824,21 @@ public class WineActivity extends Activity
         public WineWindow get_window()
         {
             return window;
+        }
+
+        /* WindSurf: games create their Direct3D device before showing the window. A hidden
+         * window's view is not attached, so a TextureView would never create its surface and
+         * vkCreateAndroidSurfaceKHR failed (Mafia on Mali/MediaTek). Give the client view its
+         * own SurfaceTexture right away; the TextureView uses it once the window is shown. */
+        public void prepare_client_surface( int width, int height )
+        {
+            if (!"mali".equals( io.github.lorenzomontorsi.windsurf.BuildConfig.GPU )) return;
+            if (!is_client || getSurfaceTexture() != null || Build.VERSION.SDK_INT < 26) return;
+            SurfaceTexture surftex = new SurfaceTexture( false );
+            surftex.setDefaultBufferSize( Math.max( width, 1 ), Math.max( height, 1 ));
+            setSurfaceTexture( surftex );
+            Log.i( LOGTAG, String.format( "prepared client surface win %08x %dx%d", window.hwnd, width, height ));
+            window.set_surface( surftex, true );
         }
 
         @Override

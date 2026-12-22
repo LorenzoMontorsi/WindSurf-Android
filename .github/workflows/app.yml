@@ -28,8 +28,10 @@ jobs:
       - run: rustup target add aarch64-linux-android
       - name: Build APK (runtime downloaded on first start)
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleAdrenoDebug assembleMaliDebug :installer:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: WindSurf-Android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/*/debug/*.apk
+            android/installer/build/outputs/apk/debug/*.apk

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "WindSurf"
-include(":app")
+include(":app", ":installer")

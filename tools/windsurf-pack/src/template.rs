@@ -1,12 +1,13 @@
 //! The WindSurf APK the game is packed into: a file the user picked, or the latest
-//! release from GitHub (kept in %LOCALAPPDATA%\WindSurf).
+//! release from GitHub for the phone's GPU (kept in %LOCALAPPDATA%\WindSurf).
+//! Each GPU family has its own releases, tagged vX.Y.Z-adreno and vX.Y.Z-mali.
 
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-const LATEST: &str = "https://api.github.com/repos/LorenzoMontorsi/WindSurf-Android/releases/latest";
+const RELEASES: &str = "https://api.github.com/repos/LorenzoMontorsi/WindSurf-Android/releases?per_page=30";
 
 fn cache_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
@@ -15,16 +16,28 @@ fn cache_dir() -> PathBuf {
         .join("WindSurf")
 }
 
-/// Downloads the latest release APK unless it is cached already.
-pub fn latest(progress: &mut dyn FnMut(f32, &str)) -> Result<PathBuf> {
+/// Downloads the latest release APK for `gpu` ("adreno" or "mali") unless it is cached already.
+pub fn latest(gpu: &str, progress: &mut dyn FnMut(f32, &str)) -> Result<PathBuf> {
     progress(-1.0, "GitHub");
-    let release: serde_json::Value = ureq::get(LATEST)
+    let releases: serde_json::Value = ureq::get(RELEASES)
         .set("User-Agent", "windsurf-pack")
         .set("Accept", "application/vnd.github+json")
         .call()
         .context("cannot reach GitHub")?
         .into_string()
         .map(|s| serde_json::from_str(&s))??;
+    // newest first; drafts and pre-releases are skipped
+    let suffix = format!("-{gpu}");
+    let release = releases
+        .as_array()
+        .and_then(|r| {
+            r.iter().find(|x| {
+                !x["draft"].as_bool().unwrap_or(false)
+                    && !x["prerelease"].as_bool().unwrap_or(false)
+                    && x["tag_name"].as_str().unwrap_or("").ends_with(&suffix)
+            })
+        })
+        .with_context(|| format!("no release for {gpu} GPUs on GitHub"))?;
     let tag = release["tag_name"].as_str().unwrap_or("latest").to_string();
     let asset = release["assets"]
         .as_array()
@@ -34,7 +47,7 @@ pub fn latest(progress: &mut dyn FnMut(f32, &str)) -> Result<PathBuf> {
                 n.ends_with(".apk") && !n.contains("debug")
             })
         })
-        .context("the latest release has no APK")?;
+        .with_context(|| format!("release {tag} has no APK"))?;
     let url = asset["browser_download_url"].as_str().context("no download URL")?;
     let size = asset["size"].as_u64().unwrap_or(0);
 

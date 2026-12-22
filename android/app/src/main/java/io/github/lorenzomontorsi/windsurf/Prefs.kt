@@ -17,7 +17,7 @@ class Prefs(context: Context) {
     val vibrateOnTouch get() = sp.getBoolean("haptics", true)
     val rumble get() = sp.getBoolean("rumble", true)
     val renderer: Renderer
-        get() = when (sp.getString("renderer", "opengl")) {
+        get() = when (sp.getString("renderer", "vulkan")) {
             "vulkan" -> Renderer.VULKAN
             "gdi" -> Renderer.GDI
             else -> Renderer.OPENGL

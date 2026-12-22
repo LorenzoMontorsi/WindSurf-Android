@@ -24,6 +24,8 @@ pub struct Text {
     settings: &'static str,
     graphics: &'static str,
     graphics_hint: &'static str,
+    gpu: &'static str,
+    gpu_hint: &'static str,
     controls: &'static str,
     keyboard: &'static str,
     show_pad: &'static str,
@@ -78,6 +80,8 @@ const EN: Text = Text {
     settings: "Settings",
     graphics: "Graphics",
     graphics_hint: "Vulkan is the fastest; try OpenGL or GDI if the game shows nothing",
+    gpu: "Phone GPU",
+    gpu_hint: "Adreno: Snapdragon phones. Mali: MediaTek Dimensity/Helio, Exynos, Tensor. The WindSurf Installer app tells you which one you have.",
     controls: "Controller",
     keyboard: "Keyboard keys",
     show_pad: "On-screen pad",
@@ -132,6 +136,8 @@ const IT: Text = Text {
     settings: "Impostazioni",
     graphics: "Grafica",
     graphics_hint: "Vulkan è la più veloce; prova OpenGL o GDI se il gioco non mostra niente",
+    gpu: "GPU del telefono",
+    gpu_hint: "Adreno: telefoni Snapdragon. Mali: MediaTek Dimensity/Helio, Exynos, Tensor. L'app WindSurf Installer ti dice quale hai.",
     controls: "Controller",
     keyboard: "Tasti della tastiera",
     show_pad: "Pad sullo schermo",
@@ -362,6 +368,7 @@ pub struct App {
     template_mode: u8,
     template_file: String,
     renderer: u8,
+    gpu: u8,
     dxvk: bool,
     xinput: u8,
     show_pad: bool,
@@ -401,6 +408,7 @@ impl App {
             template_mode: 0,
             template_file: String::new(),
             renderer: 0,
+            gpu: 0,
             dxvk: false,
             xinput: 0,
             show_pad: true,
@@ -551,6 +559,7 @@ impl App {
                 _ => IconSource::Keep,
             },
             template: (self.template_mode == 1).then(|| PathBuf::from(&self.template_file)),
+            gpu: ["adreno", "mali"][self.gpu as usize].into(),
             out,
             settings: Settings {
                 renderer: ["vulkan", "opengl", "gdi"][self.renderer as usize].into(),
@@ -709,6 +718,10 @@ impl App {
                 })
                 .response
                 .on_hover_text(t.graphics_hint);
+                ui.end_row();
+
+                field_label(ui, t.gpu);
+                ui.horizontal(|ui| segmented(ui, &mut self.gpu, &["Adreno", "Mali"])).response.on_hover_text(t.gpu_hint);
                 ui.end_row();
 
                 field_label(ui, t.controls);

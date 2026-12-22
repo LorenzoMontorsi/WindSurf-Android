@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="your_gpu">La GPU del tuo telefono</string>
+    <string name="unknown_gpu">GPU sconosciuta</string>
+    <string name="soc">Chip: %1$s</string>
+    <string name="build_for">Ti serve WindSurf per %1$s</string>
+    <string name="unsupported">WindSurf esiste per GPU Adreno (Snapdragon) e Mali (MediaTek, Exynos, Tensor). La tua non è nessuna delle due: puoi comunque provarne una.</string>
+    <string name="checking">Cerco l\'ultima release…</string>
+    <string name="no_release">Nessuna release per %1$s su GitHub.</string>
+    <string name="offline">GitHub non raggiungibile: %1$s</string>
+    <string name="download">Scarica WindSurf %1$s (%2$s)</string>
+    <string name="download_for">Scarica per %1$s</string>
+    <string name="installed">Installato: WindSurf %1$s</string>
+    <string name="downloading">Download… %1$d%%</string>
+    <string name="installing">Installazione…</string>
+    <string name="done">WindSurf è installato.</string>
+    <string name="open">Apri WindSurf</string>
+    <string name="failed">Installazione non riuscita: %1$s</string>
+    <string name="allow_install">Consenti a WindSurf Installer di installare app, poi tocca di nuovo Scarica.</string>
+</resources>

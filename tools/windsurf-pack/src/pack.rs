@@ -44,8 +44,10 @@ pub struct Options {
     pub title: String,
     pub package: String,
     pub icon: IconSource,
-    /// None: the latest release from GitHub.
+    /// None: the latest release from GitHub for `gpu`.
     pub template: Option<PathBuf>,
+    /// "adreno" or "mali": which WindSurf build to download.
+    pub gpu: String,
     pub out: PathBuf,
     pub settings: Settings,
     /// Registry keys of this PC to carry over (see registry.rs).
@@ -222,7 +224,7 @@ pub fn run(opts: &Options, report: &mut dyn FnMut(Stage, f32, &str)) -> Result<D
     // 1. WindSurf's APK
     let template = match &opts.template {
         Some(t) => t.clone(),
-        None => template::latest(&mut |f, tag| report(Stage::Template, f, tag))?,
+        None => template::latest(&opts.gpu, &mut |f, tag| report(Stage::Template, f, tag))?,
     };
     let mut tf = File::open(&template).with_context(|| format!("cannot open {}", template.display()))?;
     let entries = zip::read_entries(&mut tf)?;

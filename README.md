@@ -53,9 +53,22 @@ Phone storage is drive **D:** (after the first start; before that, everything is
 
 ## Installation
 
-Download `WindSurf-Android-<version>-release.apk` from the [latest release](https://github.com/LorenzoMontorsi/WindSurf-Android/releases/latest) and install it (allow installs from your browser or file manager). The release APK contains the runtime; the first start unpacks it (about a minute).
+WindSurf comes in two builds, one per GPU family, published as separate releases:
+
+| Build | GPU | Phones | Release tag |
+|---|---|---|---|
+| `adreno` | Qualcomm Adreno | Snapdragon | `vX.Y.Z-adreno` |
+| `mali` | Arm Mali / Immortalis | MediaTek Dimensity and Helio, Samsung Exynos (up to the 2100), Google Tensor | `vX.Y.Z-mali` |
+
+The easiest way is **WindSurf Installer** (`WindSurf-Installer.apk`, attached to every release): it shows which GPU
+the phone has and, with one tap, downloads and installs the matching build from the latest release. Otherwise
+download `WindSurf-Android-<version>-<gpu>-release.apk` from the
+[releases](https://github.com/LorenzoMontorsi/WindSurf-Android/releases) yourself and install it (allow installs from
+your browser or file manager). The release APK contains the runtime; the first start unpacks it (about a minute).
+Both builds have the same package name: installing one replaces the other.
 
 Requirements: Android 9 or later, ARM64 (`arm64-v8a`). For Vulkan and DXVK, a GPU with a working Vulkan 1.1+ driver.
+Other GPUs (Samsung Xclipse, PowerVR) are untested.
 
 On Android 11 and later, allow **All files access** when asked: games read the files next to their `.exe`.
 
@@ -66,8 +79,10 @@ game starts: the first start unpacks it into the app (a few minutes for a large 
 
 1. Drop the game folder (or its `.exe`) on the window, or on `windsurf-pack.exe` itself, or click to choose it. The
    tool suggests the program to run (you can change it), the name and the icon (click it to pick another).
-2. Choose the renderer and the controller; package name, arguments and the base APK are under **Advanced**.
-3. **Create APK** downloads WindSurf's latest release once, packs the game and signs the APK, showing each step.
+2. Choose the renderer, the controller and the phone's GPU (Adreno or Mali); package name, arguments and the base
+   APK are under **Advanced**.
+3. **Create APK** downloads WindSurf's latest release for that GPU once, packs the game and signs the APK, showing
+   each step.
 
 Each game gets its own package (`windsurf.game.<name>`), so several games and WindSurf itself can be installed side
 by side. The APKs are signed with a key made on first use and kept in `%APPDATA%\WindSurf`: an APK made later for the
@@ -81,7 +96,7 @@ Android cannot install APKs over 4 GiB. When the compressed game does not fit, `
 The same works from the command line:
 
 ```
-windsurf-pack --folder "D:\Games\Mafia" --exe Game.exe --title Mafia --out Mafia.apk
+windsurf-pack --folder "D:\Games\Mafia" --exe Game.exe --title Mafia --gpu mali --out Mafia.apk
 ```
 
 Pack only games you legally own, for your own devices. Do not share the APKs: they contain the game.
@@ -97,17 +112,22 @@ Wine runs its loader and `wineserver` as programs from the app's private directo
 ```
 sudo apt install build-essential libfreetype-dev flex bison cmake ninja-build zstd clang lld llvm unzip xz-utils python3 git curl
 # plus rustup: https://rustup.rs
-runtime/build-runtime.sh
+runtime/build-runtime.sh            # Adreno build
+GPU=mali runtime/build-runtime.sh   # Mali build
 ```
 
-The script downloads the Android NDK, llvm-mingw, Wine 11.23, FEX, DXVK and FreeType at pinned versions, applies `runtime/patches`, builds everything and writes `dist/windsurf-runtime-arm64.tar.zst`.
+The script downloads the Android NDK, llvm-mingw, Wine 11.23, FEX, DXVK and FreeType at pinned versions, applies
+`runtime/patches` (and for Mali also `runtime/patches-mali`), builds everything and writes
+`dist/windsurf-runtime-arm64-<gpu>.tar.zst`. The Mali build keeps its own Wine tree next to the Adreno one and
+starts from a copy of it, so only what its patches change is compiled again.
 
 ### App
 
 ```
 cd android
-./gradlew assembleDebug            # app only: downloads the runtime on first start
-../scripts/build-apk.sh release    # standalone APK with the runtime inside
+./gradlew assembleAdrenoDebug                # app only: downloads the runtime on first start
+../scripts/build-apk.sh release mali         # standalone APK with the runtime inside
+./gradlew :installer:assembleRelease         # WindSurf Installer
 ```
 
 Needs the Android SDK with NDK `28.2.13676358`, JDK 17 or later, and Rust with the `aarch64-linux-android` target. Gradle builds `libwindsurf_core.so` with cargo.
@@ -188,8 +208,23 @@ renders its 3D menu with textures. This needed:
   ARM64, where 64-bit games run WineD3D natively: the render thread could read a half-written command and stop
   drawing (Factorio froze after a few seconds).
 
+On a Mali phone (Poco X6 Pro, Dimensity 8300 / Mali-G615 MC6, driver r44, HyperOS / Android 15), No One Lives
+Forever and Mafia reach their 3D menus. The Mali build differs from the Adreno one in:
+
+- `wineandroid.drv`: window surfaces use RGBA buffers (`0101`). MediaTek's gralloc showed BGRA buffers as black, so
+  every GDI window (launchers, setup dialogs, the taskbar) was black.
+- `win32u`: Mali's kernel driver refuses to move its mappings (`MAP_FIXED` and `mremap` fail), so `0006` cannot put
+  32-bit programs' GPU memory below 4 GB. WOW64 host-visible memory is instead an `AHardwareBuffer` whose dma-buf is
+  mapped below 4 GB and imported into Vulkan (`0102`).
+- The app gives a game window its Android surface before the window is shown: Mafia creates its Direct3D device
+  while its window is still hidden, and Mali's Vulkan driver refused the surface (`VK_ERROR_NATIVE_WINDOW_IN_USE_KHR`).
+- DXVK 1.10.3 instead of 2.6.2: DXVK 2.x needs `VK_EXT_robustness2`, which Mali drivers lack. It has no Direct3D 8;
+  WineD3D (the default) covers Direct3D 1–11 on both builds.
+
 Known issues: old games run at their own resolution (640×480) in the middle of the screen. Heavy 3D games can be slow:
-the x86 code runs through FEX. In Mafia, now and then a stretched triangle may cross the screen (being investigated).
+the x86 code runs through FEX. In Mafia, now and then a stretched triangle may cross the screen (being investigated). On Mali, after No One Lives
+Forever changes the display mode the desktop around the game turns green. Games that keep their settings in the
+registry and cannot save them under Wine (Mafia's setup) need the key imported: `windsurf-pack` does it.
 
 x86/x86-64 Android emulators (Android Studio's, LDPlayer, BlueStacks…) cannot run WindSurf: they run ARM code through a translator (`libndk_translation`, `libhoudini`) that does not deliver the signals Wine's exception handling needs, and `wineboot` stops with `c0000026`. Use a real ARM64 device.
 
@@ -203,9 +238,9 @@ What still needs real devices:
 
 | Path | Contents |
 |---|---|
-| `android/` | Android app (Kotlin, plus Wine's `WineActivity.java`, adapted) |
+| `android/` | Android app (Kotlin, plus Wine's `WineActivity.java`, adapted) and `installer/`, WindSurf Installer |
 | `native/` | Rust workspace: `pad-proto`, `windsurf-core`, `windsurf-xinput`, `windsurf-launch` |
-| `runtime/` | `build-runtime.sh` and the Wine patches |
+| `runtime/` | `build-runtime.sh`, the Wine patches and the Mali-only ones (`patches-mali/`) |
 | `scripts/build-apk.sh` | Standalone APK |
 | `tools/windsurf-pack/` | Windows tool that packs a game folder into its own APK |
 

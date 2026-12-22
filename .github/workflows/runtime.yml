@@ -1,12 +1,12 @@
 name: Runtime and release
 
-# Builds Wine for Android, FEX and the rest (several hours), then the standalone APK.
-# Run it by hand; give a tag (e.g. v0.2.0) to publish the result as a release.
+# Builds Wine for Android, FEX and the rest (several hours), then the standalone APK, once per GPU family.
+# Run it by hand; give a version (e.g. 0.5.0) to publish releases v0.5.0-adreno and v0.5.0-mali.
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to create (empty: build only)"
+      version:
+        description: "Version to release (empty: build only)"
         required: false
 
 permissions:
@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      matrix:
+        gpu: [adreno, mali]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -30,16 +33,16 @@ jobs:
       - name: NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       - name: Runtime
-        run: JOBS=$(nproc) WORK=$RUNNER_TEMP/wsb runtime/build-runtime.sh
+        run: GPU=${{ matrix.gpu }} JOBS=$(nproc) WORK=$RUNNER_TEMP/wsb runtime/build-runtime.sh
       - name: Standalone APK
-        run: scripts/build-apk.sh release
+        run: scripts/build-apk.sh release ${{ matrix.gpu }}
       - uses: actions/upload-artifact@v4
         with:
-          name: WindSurf-Android
+          name: WindSurf-Android-${{ matrix.gpu }}
           path: dist/*
       - name: Release
-        if: inputs.tag != ''
+        if: inputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-        run: gh release create "$TAG" dist/*.apk dist/windsurf-runtime-arm64.tar.zst --target "$GITHUB_SHA" --title "WindSurf Android $TAG" --generate-notes
+          TAG: v${{ inputs.version }}-${{ matrix.gpu }}
+        run: gh release create "$TAG" dist/*-${{ matrix.gpu }}-release.apk dist/windsurf-runtime-arm64-${{ matrix.gpu }}.tar.zst --target "$GITHUB_SHA" --title "WindSurf Android $TAG" --generate-notes

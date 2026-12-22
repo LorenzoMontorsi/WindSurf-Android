@@ -37,6 +37,7 @@ fn cli(args: Vec<String>) -> i32 {
     let mut reg_keys: Vec<String> = Vec::new();
     let mut reg_auto = true;
     let mut separate_data = false;
+    let mut gpu = "adreno".to_string();
     let mut settings = Settings { renderer: "vulkan".into(), dxvk: false, input_mode: "keyboard".into(), show_overlay: true };
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -63,11 +64,13 @@ fn cli(args: Vec<String>) -> i32 {
             "--reg" => reg_keys.push(val()),
             "--no-reg" => reg_auto = false,
             "--separate-data" => separate_data = true,
+            "--gpu" => gpu = val(),
             _ => {
                 eprintln!(
                     "usage: windsurf-pack --folder DIR [--exe PATH] [--title NAME] [--package NAME] [--out FILE.apk]\n\
                      \x20      [--template WindSurf.apk] [--args ARGS] [--icon exe|none|FILE] [--renderer vulkan|opengl|gdi]\n\
                      \x20      [--dxvk] [--xinput] [--no-pad] [--reg KEY]... [--no-reg] [--separate-data]\n\
+                     \x20      [--gpu adreno|mali]   the phone's GPU: which WindSurf release to download\n\
                      \x20      Without --reg, the game's registry keys are looked for on this PC; --no-reg skips them."
                 );
                 return 2;
@@ -94,7 +97,11 @@ fn cli(args: Vec<String>) -> i32 {
     for k in &reg_keys {
         eprintln!("registry: {k}");
     }
-    let opts = Options { folder, exe, args: prog_args, title, package, icon, template, out, settings, registry: reg_keys, separate_data };
+    if gpu != "adreno" && gpu != "mali" {
+        eprintln!("--gpu must be adreno or mali");
+        return 2;
+    }
+    let opts = Options { folder, exe, args: prog_args, title, package, icon, template, gpu, out, settings, registry: reg_keys, separate_data };
     let mut last = (Stage::Template, -2i32);
     let r = pack::run(&opts, &mut |stage, f, _| {
         let pct = (f * 100.0) as i32;

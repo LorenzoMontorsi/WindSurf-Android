@@ -1,0 +1,376 @@
+Subject: [PATCH] win32u: Map WOW64 Vulkan memory through imported hardware buffers.
+
+WindSurf (Mali build). 32-bit programs need their Vulkan mappings below 4G. Mali drivers have
+neither VK_EXT_map_memory_placed nor VK_EXT_external_memory_host, and the kbase kernel driver
+refuses both MAP_FIXED (EINVAL) and mremap() for its mappings, so 0006's trick does not work.
+Memory imported from an AHardwareBuffer can be placed: the BLOB buffer's dma-buf is mapped at
+an address reserved below 4G and imported with VK_ANDROID_external_memory_android_hardware_buffer.
+With the RARELY CPU usage flags the mapping is uncached and stays coherent with the GPU.
+
+Such imports work with a single memory type and cannot back images. For WOW64 programs that
+type is reported as host visible and coherent, and the other host visible types as device
+local only, so that images and GPU-only buffers keep using ordinary memory.
+---
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -28,6 +28,7 @@
+ #include <errno.h>
+ #include <link.h>
+ #include <sys/mman.h>
++#include <fcntl.h>
+ #include <pthread.h>
+ #include <unistd.h>
+ 
+@@ -63,6 +64,209 @@
+ 
+ #define ROUND_SIZE(size, mask) ((((SIZE_T)(size) + (mask)) & ~(SIZE_T)(mask)))
+ 
++/* WindSurf: WOW64 programs need their Vulkan mappings below 4G. Mali (kbase) drivers have
++ * neither VK_EXT_map_memory_placed nor VK_EXT_external_memory_host, and their own mappings can
++ * be neither placed (MAP_FIXED fails with EINVAL) nor moved (mremap fails). Memory imported
++ * from an AHardwareBuffer can be: its dma-buf is mapped at an address reserved below 4G.
++ * Imports only work with one memory type and cannot back images, so WOW64 programs see that
++ * type as the only host visible one and the other host visible types as device local only. */
++#define AHB_USAGE_CPU_RARELY    0x22    /* READ_RARELY | WRITE_RARELY: uncached, so coherent */
++#define AHB_USAGE_GPU_DATA      (1ull << 24)
++#define AHB_FORMAT_BLOB         0x21
++#define AHB_HANDLE_TYPE         VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID
++
++struct ahb_desc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; };
++struct ahb_native_handle { int version, numFds, numInts; int data[]; };
++
++static int (*pAHardwareBuffer_allocate)( const struct ahb_desc *, struct AHardwareBuffer ** );
++static void (*pAHardwareBuffer_release)( struct AHardwareBuffer * );
++static const struct ahb_native_handle *(*pAHardwareBuffer_getNativeHandle)( const struct AHardwareBuffer * );
++
++static struct { VkPhysicalDevice host; uint32_t type; } ahb_devices[8];
++static unsigned int ahb_device_count;
++static PFN_vkGetPhysicalDeviceMemoryProperties ahb_real_memory_properties;
++static PFN_vkGetPhysicalDeviceMemoryProperties2 ahb_real_memory_properties2, ahb_real_memory_properties2khr;
++
++static int ahb_device_index( VkPhysicalDevice host )
++{
++    unsigned int i;
++    for (i = 0; i < ahb_device_count; i++) if (ahb_devices[i].host == host) return i;
++    return -1;
++}
++
++static BOOL ahb_physical_device( struct vulkan_physical_device *physical_device )
++{
++    return ahb_device_index( physical_device->host.physical_device ) >= 0;
++}
++
++static BOOL ahb_memory_type( struct vulkan_physical_device *physical_device, uint32_t type )
++{
++    int i = ahb_device_index( physical_device->host.physical_device );
++    return i >= 0 && ahb_devices[i].type == type;
++}
++
++static void ahb_fixup_memory_properties( VkPhysicalDevice host, VkPhysicalDeviceMemoryProperties *props )
++{
++    const VkMemoryPropertyFlags host_bits = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
++                                            VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
++    int index = ahb_device_index( host );
++    uint32_t i;
++
++    if (index < 0) return;
++    for (i = 0; i < props->memoryTypeCount; i++)
++    {
++        VkMemoryPropertyFlags *flags = &props->memoryTypes[i].propertyFlags;
++        if (i == ahb_devices[index].type)
++            *flags |= VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++        else if (*flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
++            *flags &= ~host_bits;
++    }
++}
++
++static void ahb_vkGetPhysicalDeviceMemoryProperties( VkPhysicalDevice host, VkPhysicalDeviceMemoryProperties *props )
++{
++    ahb_real_memory_properties( host, props );
++    ahb_fixup_memory_properties( host, props );
++}
++
++static void ahb_vkGetPhysicalDeviceMemoryProperties2( VkPhysicalDevice host, VkPhysicalDeviceMemoryProperties2 *props )
++{
++    ahb_real_memory_properties2( host, props );
++    ahb_fixup_memory_properties( host, &props->memoryProperties );
++}
++
++static void ahb_vkGetPhysicalDeviceMemoryProperties2KHR( VkPhysicalDevice host, VkPhysicalDeviceMemoryProperties2 *props )
++{
++    ahb_real_memory_properties2khr( host, props );
++    ahb_fixup_memory_properties( host, &props->memoryProperties );
++}
++
++static BOOL ahb_load(void)
++{
++    static int loaded = -1;
++    void *lib;
++
++    if (loaded >= 0) return loaded;
++    loaded = 0;
++    if (!(lib = dlopen( "libnativewindow.so", RTLD_NOW ))) return FALSE;
++    pAHardwareBuffer_allocate = dlsym( lib, "AHardwareBuffer_allocate" );
++    pAHardwareBuffer_release = dlsym( lib, "AHardwareBuffer_release" );
++    pAHardwareBuffer_getNativeHandle = dlsym( lib, "AHardwareBuffer_getNativeHandle" );
++    loaded = pAHardwareBuffer_allocate && pAHardwareBuffer_release && pAHardwareBuffer_getNativeHandle;
++    return loaded;
++}
++
++static struct AHardwareBuffer *ahb_allocate( VkDeviceSize size )
++{
++    struct ahb_desc desc = {0};
++    struct AHardwareBuffer *ahb = NULL;
++
++    desc.width = ROUND_SIZE( size, 0xfff );
++    desc.height = desc.layers = 1;
++    desc.format = AHB_FORMAT_BLOB;
++    desc.usage = AHB_USAGE_CPU_RARELY | AHB_USAGE_GPU_DATA;
++    if (desc.width != ROUND_SIZE( size, 0xfff ) || pAHardwareBuffer_allocate( &desc, &ahb )) return NULL;
++    return ahb;
++}
++
++/* maps the hardware buffer's dma-buf below 4G; returns NULL on failure */
++static void *ahb_map_low( struct AHardwareBuffer *ahb, SIZE_T size )
++{
++    const struct ahb_native_handle *handle = pAHardwareBuffer_getNativeHandle( ahb );
++    void *low = NULL, *ret;
++    SIZE_T reserve = size;
++    int i;
++
++    if (!handle) return NULL;
++    for (i = 0; i < handle->numFds; i++)
++    {
++        char link[64], path[64] = "";
++        snprintf( link, sizeof(link), "/proc/self/fd/%d", handle->data[i] );
++        if (readlink( link, path, sizeof(path) - 1 ) <= 0) continue;
++        if (!strncmp( path, "/dmabuf", 7 ) || !strncmp( path, "anon_inode:dmabuf", 17 )) break;
++    }
++    if (i == handle->numFds)
++    {
++        WARN( "no dma-buf among the %d fds of the hardware buffer\n", handle->numFds );
++        return NULL;
++    }
++    if (NtAllocateVirtualMemory( GetCurrentProcess(), &low, zero_bits, &reserve, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE ))
++        return NULL;
++    if ((ret = mmap( low, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, handle->data[i], 0 )) == MAP_FAILED)
++    {
++        SIZE_T free_size = 0;
++        WARN( "mmap of the dma-buf at %p failed, errno %d\n", low, errno );
++        NtFreeVirtualMemory( GetCurrentProcess(), &low, &free_size, MEM_RELEASE );
++        return NULL;
++    }
++    return ret;
++}
++
++/* called for WOW64 processes: can this device import hardware buffers below 4G? */
++static void ahb_init_device( struct vulkan_physical_device *physical_device, VkPhysicalDevice host_physical_device,
++                             struct vulkan_instance *instance )
++{
++    static const char *device_exts[] = { "VK_ANDROID_external_memory_android_hardware_buffer", "VK_EXT_queue_family_foreign",
++                                         "VK_KHR_sampler_ycbcr_conversion", "VK_KHR_external_memory", "VK_KHR_dedicated_allocation",
++                                         "VK_KHR_get_memory_requirements2", "VK_KHR_bind_memory2", "VK_KHR_maintenance1" };
++    VkAndroidHardwareBufferPropertiesANDROID props = {.sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
++    PFN_vkGetAndroidHardwareBufferPropertiesANDROID get_props;
++    PFN_vkDestroyDevice destroy_device;
++    float priority = 1.0f;
++    VkDeviceQueueCreateInfo queue = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueCount = 1, .pQueuePriorities = &priority};
++    VkDeviceCreateInfo create = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &queue,
++                                 .enabledExtensionCount = ARRAY_SIZE(device_exts), .ppEnabledExtensionNames = device_exts};
++    struct AHardwareBuffer *ahb;
++    VkDevice device;
++    uint32_t type;
++    VkResult res;
++
++    if (ahb_device_count == ARRAY_SIZE(ahb_devices) || !ahb_load()) return;
++    if (!physical_device->extensions.has_VK_ANDROID_external_memory_android_hardware_buffer ||
++        !physical_device->extensions.has_VK_EXT_queue_family_foreign) return;
++
++    if ((res = instance->p_vkCreateDevice( host_physical_device, &create, NULL, &device )))
++    {
++        WARN( "cannot create a device to probe hardware buffer imports, res %d\n", res );
++        return;
++    }
++    get_props = (void *)p_vkGetDeviceProcAddr( device, "vkGetAndroidHardwareBufferPropertiesANDROID" );
++    destroy_device = (void *)p_vkGetDeviceProcAddr( device, "vkDestroyDevice" );
++    if ((ahb = ahb_allocate( 65536 )))
++    {
++        if (get_props && !get_props( device, ahb, &props )) TRACE( "hardware buffer memory types %#x\n", props.memoryTypeBits );
++        pAHardwareBuffer_release( ahb );
++    }
++    if (destroy_device) destroy_device( device, NULL );
++
++    for (type = 0; type < physical_device->memory_properties.memoryTypeCount; type++)
++        if ((props.memoryTypeBits & (1u << type)) &&
++            (physical_device->memory_properties.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) break;
++    if (type == physical_device->memory_properties.memoryTypeCount)
++    {
++        WARN( "no host visible memory type can import hardware buffers\n" );
++        return;
++    }
++
++    if (!ahb_real_memory_properties)
++    {
++        ahb_real_memory_properties = instance->p_vkGetPhysicalDeviceMemoryProperties;
++        ahb_real_memory_properties2 = instance->p_vkGetPhysicalDeviceMemoryProperties2;
++        ahb_real_memory_properties2khr = instance->p_vkGetPhysicalDeviceMemoryProperties2KHR;
++    }
++    if (instance->p_vkGetPhysicalDeviceMemoryProperties == ahb_real_memory_properties)
++        instance->p_vkGetPhysicalDeviceMemoryProperties = ahb_vkGetPhysicalDeviceMemoryProperties;
++    if (ahb_real_memory_properties2 && instance->p_vkGetPhysicalDeviceMemoryProperties2 == ahb_real_memory_properties2)
++        instance->p_vkGetPhysicalDeviceMemoryProperties2 = ahb_vkGetPhysicalDeviceMemoryProperties2;
++    if (ahb_real_memory_properties2khr && instance->p_vkGetPhysicalDeviceMemoryProperties2KHR == ahb_real_memory_properties2khr)
++        instance->p_vkGetPhysicalDeviceMemoryProperties2KHR = ahb_vkGetPhysicalDeviceMemoryProperties2KHR;
++
++    ahb_devices[ahb_device_count].host = host_physical_device;
++    ahb_devices[ahb_device_count].type = type;
++    ahb_device_count++;
++    FIXME( "WOW64 mappings: using imported hardware buffers, memory type %u\n", type );
++}
++
+ static BOOL use_external_memory(void)
+ {
+     return zero_bits != 0;
+@@ -123,6 +327,7 @@
+     struct vulkan_device_memory obj;
+     VkDeviceSize size;
+     void *vm_map;
++    struct AHardwareBuffer *ahb;   /* WindSurf: low mapping of an imported hardware buffer */
+ 
+     D3DKMT_HANDLE local;
+     D3DKMT_HANDLE global;
+@@ -533,6 +738,9 @@
+         else TRACE( "Using VK_EXT_external_memory_host for memory mapping with alignment: %u\n", physical_device->external_memory_align );
+     }
+ 
++    if (zero_bits && !physical_device->map_placed_align && !physical_device->external_memory_align)
++        ahb_init_device( physical_device, host_physical_device, instance );
++
+     driver_funcs->p_map_device_extensions( &extensions );
+     if (extensions.has_VK_KHR_external_memory_win32 && zero_bits && !physical_device->map_placed_align)
+     {
+@@ -718,6 +926,17 @@
+         device->extensions.has_VK_KHR_external_memory = 1;
+         device->extensions.has_VK_EXT_external_memory_host = 1;
+     }
++    else if (ahb_physical_device( physical_device ))
++    {
++        device->extensions.has_VK_KHR_external_memory = 1;
++        device->extensions.has_VK_ANDROID_external_memory_android_hardware_buffer = 1;
++        device->extensions.has_VK_EXT_queue_family_foreign = 1;
++        device->extensions.has_VK_KHR_sampler_ycbcr_conversion = physical_device->extensions.has_VK_KHR_sampler_ycbcr_conversion;
++        device->extensions.has_VK_KHR_dedicated_allocation = physical_device->extensions.has_VK_KHR_dedicated_allocation;
++        device->extensions.has_VK_KHR_get_memory_requirements2 = physical_device->extensions.has_VK_KHR_get_memory_requirements2;
++        device->extensions.has_VK_KHR_bind_memory2 = physical_device->extensions.has_VK_KHR_bind_memory2;
++        device->extensions.has_VK_KHR_maintenance1 = physical_device->extensions.has_VK_KHR_maintenance1;
++    }
+ 
+     /* win32u uses VkSwapchainPresentScalingCreateInfoEXT if available. */
+     if (device->extensions.has_VK_KHR_swapchain && instance->extensions.has_VK_EXT_surface_maintenance1 &&
+@@ -1010,7 +1229,8 @@
+ /* returns TRUE if the caller must call low_map_end() after the driver call */
+ static BOOL low_map_begin( struct vulkan_physical_device *physical_device )
+ {
+-    if (!NtCurrentTeb()->WowTebOffset || physical_device->map_placed_align || physical_device->external_memory_align)
++    if (!NtCurrentTeb()->WowTebOffset || physical_device->map_placed_align || physical_device->external_memory_align ||
++        ahb_physical_device( physical_device ))
+         return FALSE;
+     pthread_once( &low_map_once, hook_vendor_libs );
+     if (!low_map_hooked) return FALSE;
+@@ -1102,6 +1322,43 @@
+ 
+     if (!(memory = calloc( 1, sizeof(*memory) ))) return VK_ERROR_OUT_OF_HOST_MEMORY;
+ 
++    if (!pointer_info && !import_win32 && !export_info && ahb_memory_type( physical_device, alloc_info->memoryTypeIndex ))
++    {
++        static VkImportAndroidHardwareBufferInfoANDROID import_ahb_template = {.sType = VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID};
++        VkImportAndroidHardwareBufferInfoANDROID *import_ahb;
++        VkAndroidHardwareBufferPropertiesANDROID props = {.sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
++        SIZE_T size = ROUND_SIZE( alloc_info->allocationSize, 0xfff );
++
++        res = VK_ERROR_OUT_OF_HOST_MEMORY;
++        if (!(import_ahb = malloc( sizeof(*import_ahb) ))) goto failed;
++        *import_ahb = import_ahb_template;
++        if (!(memory->ahb = ahb_allocate( size )) ||
++            device->p_vkGetAndroidHardwareBufferPropertiesANDROID( device->host.device, memory->ahb, &props ) ||
++            !(mapping = ahb_map_low( memory->ahb, size )))
++        {
++            ERR( "cannot allocate a hardware buffer of %#zx bytes\n", size );
++            free( import_ahb );
++            res = VK_ERROR_OUT_OF_DEVICE_MEMORY;
++            goto failed;
++        }
++        TRACE( "hardware buffer %p of %#zx bytes mapped at %p\n", memory->ahb, size, mapping );
++        import_ahb->buffer = memory->ahb;
++        import_ahb->pNext = alloc_info->pNext;
++        alloc_info->pNext = import_ahb;
++        alloc_info->allocationSize = props.allocationSize;
++        memory->vm_map = mapping;
++        res = device->p_vkAllocateMemory( device->host.device, alloc_info, NULL, &host_device_memory );
++        alloc_info->pNext = import_ahb->pNext;
++        free( import_ahb );
++        if (res) goto failed;
++
++        vulkan_object_init( &memory->obj.obj, host_device_memory );
++        memory->size = alloc_info->allocationSize;
++        instance->p_insert_object( instance, &memory->obj.obj );
++        *ret = memory->obj.client.device_memory;
++        return VK_SUCCESS;
++    }
++
+     if (import_win32)
+     {
+         struct fd_desc desc;
+@@ -1206,6 +1463,12 @@
+ failed:
+     WARN( "Failed to allocate memory, res %d\n", res );
+     if (host_device_memory) device->p_vkFreeMemory( device->host.device, host_device_memory, NULL );
++    if (memory->ahb)
++    {
++        SIZE_T free_size = 0;
++        if (memory->vm_map) NtFreeVirtualMemory( GetCurrentProcess(), &memory->vm_map, &free_size, MEM_RELEASE );
++        pAHardwareBuffer_release( memory->ahb );
++    }
+     if (memory->semaphore) device->p_vkDestroySemaphore( device->host.device, memory->semaphore, NULL );
+     d3dkmt_destroy_resource( memory->local );
+     d3dkmt_destroy_mutex( memory->mutex );
+@@ -1224,7 +1487,7 @@
+     if (!client_memory) return;
+     memory = device_memory_from_handle( client_memory );
+ 
+-    if (memory->vm_map && !physical_device->external_memory_align)
++    if (memory->vm_map && !physical_device->external_memory_align && !memory->ahb)
+     {
+         const VkMemoryUnmapInfoKHR info =
+         {
+@@ -1243,6 +1506,7 @@
+         SIZE_T alloc_size = 0;
+         NtFreeVirtualMemory( GetCurrentProcess(), &memory->vm_map, &alloc_size, MEM_RELEASE );
+     }
++    if (memory->ahb) pAHardwareBuffer_release( memory->ahb );
+ 
+     if (memory->semaphore) device->p_vkDestroySemaphore( device->host.device, memory->semaphore, NULL );
+     if (memory->shared) NtClose( memory->shared );
+@@ -1400,7 +1664,7 @@
+     VkMemoryUnmapInfoKHR info;
+     VkResult res;
+ 
+-    if (memory->vm_map && physical_device->external_memory_align) return VK_SUCCESS;
++    if (memory->vm_map && (physical_device->external_memory_align || memory->ahb)) return VK_SUCCESS;
+ 
+     if (!device->p_vkUnmapMemory2KHR)
+     {
+@@ -1471,6 +1735,13 @@
+         host_external_info.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
+         ((VkBufferCreateInfo *)create_info)->pNext = &host_external_info; /* cast away const, it has been copied in the thunks */
+     }
++    else if (ahb_physical_device( physical_device ) && !external_info)
++    {
++        host_external_info.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO;
++        host_external_info.pNext = create_info->pNext;
++        host_external_info.handleTypes = AHB_HANDLE_TYPE;
++        ((VkBufferCreateInfo *)create_info)->pNext = &host_external_info; /* cast away const, it has been copied in the thunks */
++    }
+ 
+     return device->p_vkCreateBuffer( device->host.device, create_info, NULL, buffer );
+ }

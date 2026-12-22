@@ -13,7 +13,7 @@
         <Preference app:key="reset_layout" app:title="@string/pref_reset_layout" app:iconSpaceReserved="false" />
     </PreferenceCategory>
     <PreferenceCategory app:title="@string/pref_cat_graphics" app:iconSpaceReserved="false">
-        <ListPreference app:key="renderer" app:title="@string/pref_renderer" app:defaultValue="opengl"
+        <ListPreference app:key="renderer" app:title="@string/pref_renderer" app:defaultValue="vulkan"
             app:entries="@array/renderers" app:entryValues="@array/renderer_values"
             app:useSimpleSummaryProvider="true" app:iconSpaceReserved="false" />
         <SwitchPreferenceCompat app:key="dxvk" app:title="@string/pref_dxvk" app:summary="@string/pref_dxvk_summary"
