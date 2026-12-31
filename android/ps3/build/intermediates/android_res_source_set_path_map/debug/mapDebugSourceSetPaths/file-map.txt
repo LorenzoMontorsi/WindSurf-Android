@@ -1,8 +1,0 @@
-io.github.lorenzomontorsi.windsurf.ps3-pngs-0 /workspace/windsurf-ps3/android/ps3/build/generated/res/pngs/debug
-io.github.lorenzomontorsi.windsurf.ps3-updated_navigation_xml-1 /workspace/windsurf-ps3/android/ps3/build/generated/updated_navigation_xml/debug
-io.github.lorenzomontorsi.windsurf.ps3-mergeDebugResources-2 /workspace/windsurf-ps3/android/ps3/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
-io.github.lorenzomontorsi.windsurf.ps3-mergeDebugResources-3 /workspace/windsurf-ps3/android/ps3/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
-io.github.lorenzomontorsi.windsurf.ps3-debug-4 /workspace/windsurf-ps3/android/ps3/build/intermediates/merged_res/debug/mergeDebugResources
-io.github.lorenzomontorsi.windsurf.ps3-debug-5 /workspace/windsurf-ps3/android/ps3/build/intermediates/packaged_res/debug/packageDebugResources
-io.github.lorenzomontorsi.windsurf.ps3-debug-6 /workspace/windsurf-ps3/android/ps3/src/debug/res
-io.github.lorenzomontorsi.windsurf.ps3-main-7 /workspace/windsurf-ps3/android/ps3/src/main/res
