@@ -80,4 +80,34 @@
     <string name="game_data_done_message">%1$s non serve più. Vuoi cancellarlo per liberare %2$s?</string>
     <string name="delete">Cancella</string>
     <string name="keep">Tieni</string>
+
+    <!-- Emulatore PS3 (ARMSX3 / RPCS3 ARM64) -->
+    <string name="btn_ps3">Emulatore PS3 (ARMSX3)…</string>
+    <string name="ps3_title">Emulatore PS3 (ARMSX3)</string>
+    <string name="ps3_subtitle">Core PS3 nativo ARM64 (ARMSX3 / RPCS3, GPL-2.0)</string>
+    <string name="ps3_initializing">Inizializzazione del core PS3…</string>
+    <string name="ps3_status_ready">Core %1$s pronto · Firmware installato</string>
+    <string name="ps3_status_no_fw">Core %1$s pronto · Installa il firmware PS3UPDAT.PUP prima di giocare</string>
+    <string name="ps3_status_error">Errore core PS3: %1$s</string>
+    <string name="ps3_btn_install_fw">Installa firmware PS3 (PS3UPDAT.PUP)…</string>
+    <string name="ps3_btn_install_pkg">Installa .PKG / .ISO…</string>
+    <string name="ps3_btn_open_game">Apri gioco PS3 (ISO / EBOOT.BIN)…</string>
+    <string name="ps3_btn_add_folder">Aggiungi cartella gioco PS3…</string>
+    <string name="ps3_btn_boot_xmb">Avvia XMB PS3</string>
+    <string name="ps3_games_header">Giochi PS3</string>
+    <string name="ps3_no_games">Nessun gioco PS3 installato o aggiunto.</string>
+    <string name="ps3_installing_fw">Installazione firmware PS3…</string>
+    <string name="ps3_installing_pkg">Installazione pacchetto…</string>
+    <string name="ps3_fw_installed">Firmware PS3 installato correttamente.</string>
+    <string name="ps3_fw_failed">Installazione firmware fallita. Verifica di aver scelto un file PS3UPDAT.PUP valido.</string>
+    <string name="ps3_pkg_installed">Pacchetto installato correttamente.</string>
+    <string name="ps3_pkg_failed">Installazione pacchetto fallita o formato non supportato.</string>
+    <string name="ps3_err_path">Impossibile risolvere il percorso del file. Concedi l\'accesso ai file nella schermata principale e scegli un file dalla memoria interna o scheda SD.</string>
+    <string name="ps3_boot_failed">Avvio gioco PS3 fallito: %1$s</string>
+    <string name="ps3_menu_pause">Pausa</string>
+    <string name="ps3_menu_resume">Riprendi</string>
+    <string name="ps3_menu_home">Menu Home PS</string>
+    <string name="ps3_menu_exit">Esci dal gioco PS3</string>
+    <string name="ps3_remove_game_title">Rimuovi voce</string>
+    <string name="ps3_remove_game_msg">Rimuovere "%1$s" dalla lista? (I file del gioco non verranno cancellati.)</string>
 </resources>

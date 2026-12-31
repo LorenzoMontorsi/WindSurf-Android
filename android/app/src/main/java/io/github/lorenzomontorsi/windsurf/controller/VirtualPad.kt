@@ -19,6 +19,7 @@ class VirtualPad(
     private var mode: Prefs.InputMode,
     private val keySink: (keycode: Int, down: Boolean) -> Unit,
     private val mouseSink: (dx: Int, dy: Int, flags: Int) -> Unit = { _, _, _ -> },
+    private val padSink: ((buttons: Int, lt: Float, rt: Float, lx: Float, ly: Float, rx: Float, ry: Float) -> Unit)? = null,
 ) {
     /** Axes in -1..1, y down is positive (screen convention). */
     class Sticks {
@@ -114,6 +115,11 @@ class VirtualPad(
         val rx = pick(touch.rx, phys.rx); val ry = pick(touch.ry, phys.ry)
         val lt = if (buttons and XButton.LT != 0) 1f else phys.lt
         val rt = if (buttons and XButton.RT != 0) 1f else phys.rt
+
+        if (padSink != null) {
+            padSink.invoke(buttons, lt, rt, lx, ly, rx, ry)
+            return
+        }
 
         when (mode) {
             Prefs.InputMode.XINPUT -> {

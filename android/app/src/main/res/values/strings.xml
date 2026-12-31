@@ -83,4 +83,34 @@
     <string name="game_data_done_message">%1$s is not needed any more. Delete it to free %2$s?</string>
     <string name="delete">Delete</string>
     <string name="keep">Keep</string>
+
+    <!-- PS3 Emulator (ARMSX3 / RPCS3 ARM64) -->
+    <string name="btn_ps3">PS3 Emulator (ARMSX3)…</string>
+    <string name="ps3_title">PS3 Emulator (ARMSX3)</string>
+    <string name="ps3_subtitle">Native ARM64 PS3 core (ARMSX3 / RPCS3, GPL-2.0)</string>
+    <string name="ps3_initializing">Initializing PS3 core…</string>
+    <string name="ps3_status_ready">Core %1$s ready · Firmware installed</string>
+    <string name="ps3_status_no_fw">Core %1$s ready · Install PS3UPDAT.PUP firmware before playing</string>
+    <string name="ps3_status_error">PS3 core error: %1$s</string>
+    <string name="ps3_btn_install_fw">Install PS3 Firmware (PS3UPDAT.PUP)…</string>
+    <string name="ps3_btn_install_pkg">Install .PKG / .ISO…</string>
+    <string name="ps3_btn_open_game">Open PS3 Game (ISO / EBOOT.BIN)…</string>
+    <string name="ps3_btn_add_folder">Add PS3 Game Folder…</string>
+    <string name="ps3_btn_boot_xmb">Boot PS3 XMB</string>
+    <string name="ps3_games_header">PS3 Games</string>
+    <string name="ps3_no_games">No PS3 games installed or added yet.</string>
+    <string name="ps3_installing_fw">Installing PS3 firmware…</string>
+    <string name="ps3_installing_pkg">Installing package…</string>
+    <string name="ps3_fw_installed">PS3 firmware installed successfully.</string>
+    <string name="ps3_fw_failed">Firmware installation failed. Make sure you selected an official PS3UPDAT.PUP file.</string>
+    <string name="ps3_pkg_installed">Package installed successfully.</string>
+    <string name="ps3_pkg_failed">Package installation failed or unsupported file format.</string>
+    <string name="ps3_err_path">Could not resolve file path. Make sure storage access is granted on the home screen and pick a file from internal storage or SD card.</string>
+    <string name="ps3_boot_failed">Failed to boot PS3 game: %1$s</string>
+    <string name="ps3_menu_pause">Pause</string>
+    <string name="ps3_menu_resume">Resume</string>
+    <string name="ps3_menu_home">PS Home menu</string>
+    <string name="ps3_menu_exit">Exit PS3 game</string>
+    <string name="ps3_remove_game_title">Remove entry</string>
+    <string name="ps3_remove_game_msg">Remove "%1$s" from the list? (Game files on storage are not deleted.)</string>
 </resources>

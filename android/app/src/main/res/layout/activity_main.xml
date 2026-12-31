@@ -49,6 +49,7 @@
 
         <Button android:id="@+id/btn_storage" style="@style/HomeButton" android:text="@string/btn_storage" />
         <Button android:id="@+id/btn_open" style="@style/HomeButton" android:text="@string/btn_open" />
+        <Button android:id="@+id/btn_ps3" style="@style/HomeButton" android:text="@string/btn_ps3" />
         <Button android:id="@+id/btn_winecfg" style="@style/HomeButton" android:text="@string/btn_winecfg" />
         <Button android:id="@+id/btn_files" style="@style/HomeButton" android:text="@string/btn_files" />
         <Button android:id="@+id/btn_cmd" style="@style/HomeButton" android:text="@string/btn_cmd" />

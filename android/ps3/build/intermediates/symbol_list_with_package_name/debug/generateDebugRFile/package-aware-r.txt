@@ -1,0 +1,1 @@
+io.github.lorenzomontorsi.windsurf.ps3

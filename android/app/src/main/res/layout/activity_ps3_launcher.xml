@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:text="@string/ps3_title"
+            android:textAppearance="?android:attr/textAppearanceLarge" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:gravity="center"
+            android:layout_marginTop="4dp"
+            android:text="@string/ps3_subtitle" />
+
+        <TextView
+            android:id="@+id/ps3_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:text="@string/ps3_initializing" />
+
+        <ProgressBar
+            android:id="@+id/ps3_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:max="1000"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btn_ps3_install_fw"
+            style="@style/HomeButton"
+            android:text="@string/ps3_btn_install_fw" />
+
+        <Button
+            android:id="@+id/btn_ps3_install_pkg"
+            style="@style/HomeButton"
+            android:text="@string/ps3_btn_install_pkg" />
+
+        <Button
+            android:id="@+id/btn_ps3_open_game"
+            style="@style/HomeButton"
+            android:text="@string/ps3_btn_open_game" />
+
+        <Button
+            android:id="@+id/btn_ps3_add_folder"
+            style="@style/HomeButton"
+            android:text="@string/ps3_btn_add_folder" />
+
+        <Button
+            android:id="@+id/btn_ps3_boot_xmb"
+            style="@style/HomeButton"
+            android:text="@string/ps3_btn_boot_xmb" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/ps3_games_header"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <TextView
+            android:id="@+id/ps3_empty_games"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/ps3_no_games" />
+
+        <LinearLayout
+            android:id="@+id/ps3_games_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

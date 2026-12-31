@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_winecfg).setOnClickListener { runCommand("C:\\windows\\system32\\winecfg.exe") }
         findViewById<Button>(R.id.btn_files).setOnClickListener { runCommand("C:\\windows\\system32\\winefile.exe") }
         findViewById<Button>(R.id.btn_cmd).setOnClickListener { runCommand("C:\\windows\\system32\\cmd.exe") }
+        findViewById<Button>(R.id.btn_ps3).setOnClickListener { startActivity(Intent(this, io.github.lorenzomontorsi.windsurf.ps3.Ps3LauncherActivity::class.java)) }
         findViewById<Button>(R.id.btn_settings).setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         findViewById<Button>(R.id.btn_download).setOnClickListener { install { p -> rt.download(p) } }
         findViewById<Button>(R.id.btn_import).setOnClickListener {
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
             pack.applyOnce(Prefs(this))
             pack.info?.title?.takeIf { it.isNotEmpty() }?.let { title = it }
             findViewById<View>(R.id.btn_open).visibility = View.GONE
+            findViewById<View>(R.id.btn_ps3).visibility = View.GONE
         } else {
             handleIntent(intent)
         }
