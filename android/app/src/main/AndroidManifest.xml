@@ -95,5 +95,22 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustNothing"
             android:process=":wine" />
+
+        <!-- PS3 emulator backend (ARMSX3 / RPCS3 ARM64 core), isolated in its own process -->
+        <activity
+            android:name=".ps3.Ps3LauncherActivity"
+            android:exported="false"
+            android:label="@string/ps3_title"
+            android:process=":ps3" />
+
+        <activity
+            android:name=".ps3.Ps3GameActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.WindSurf.Game"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustNothing"
+            android:process=":ps3" />
     </application>
 </manifest>

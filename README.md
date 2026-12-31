@@ -249,3 +249,20 @@ What still needs real devices:
 GNU LGPL 2.1 or later, like Wine (see `LICENSE`). `WineActivity.java` comes from Wine (LGPL 2.1+) and is marked as modified. Bundled components keep their licenses: FEX (MIT), DXVK (zlib), FreeType (FTL/GPLv2).
 
 The licence covers WindSurf Android's own code only and grants no rights to the programs you run with it. See the legal notice at the top of this README.
+
+
+## PS3 Emulation (ARMSX3 / RPCS3 ARM64)
+
+WindSurf includes a separate native ARM64 PS3 emulator backend (module `:ps3`, running in an isolated `:ps3` process) powered by [ARMSX2/ARMSX3](https://github.com/ARMSX2/ARMSX3) `v1.10.5` (upstream RPCS3 for Android, GPL-2.0).
+
+- Open **PS3 Emulator (ARMSX3)…** from WindSurf's home screen.
+- Install official PS3 firmware (`PS3UPDAT.PUP`) via the file picker (no Sony firmware, keys, or games are bundled).
+- Install `.pkg` files into `dev_hdd0`, open `.iso` / `EBOOT.BIN` files, add JB game folders, or boot the PS3 XMB.
+- Reuses WindSurf's PCSX2-style on-screen controller overlay, layout editor, physical gamepad support, and rumble.
+- Requires an ARM64 (ARMv8.1+ / ARMv8.2+) device with Vulkan support (Snapdragon 8 Gen 2 / 8s Gen 3 or better and 12+ GB RAM recommended).
+
+By default, `:ps3:fetchPs3Core` downloads and SHA-256-verifies `libarmsx3-core.so` and `libarmsx3-jni.so` from the official GPL-2.0 ARMSX3 v1.10.5 release. Set `PS3_CORE_DIR` to use source-built libraries instead. See `NOTICE-PS3.md` for full attribution, checksums, and source-build instructions.
+
+### Combined License
+
+Because this branch integrates the GPL-2.0 ARMSX3 / RPCS3 core, the combined work is distributed under **GPL-2.0** (upgraded from LGPL-2.1 per LGPL-2.1 §3; see `LICENSE` and `NOTICE-PS3.md`).
